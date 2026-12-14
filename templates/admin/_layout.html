@@ -16,7 +16,10 @@
     </div>
     <div class="nav-right">
       <span class="nav-user"><span class="avatar">{{ user.nickname|first }}</span>{{ user.nickname }}</span>
-      <a class="btn btn-outline btn-sm" href="{% url 'logout' %}">退出</a>
+      <form method="post" action="{% url 'logout' %}" style="display:inline;">
+        {% csrf_token %}
+        <button class="btn btn-outline btn-sm" type="submit">退出</button>
+      </form>
     </div>
   </div>
 </nav>

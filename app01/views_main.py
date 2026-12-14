@@ -1,14 +1,26 @@
 # -*- coding: utf-8 -*-
-"""前台业务视图：首页 / 检索 / 发布 / 详情 / 认领 / 订单 / 举报 / 个人中心。"""
+"""前台业务视图：首页 / 检索 / 发布 / 详情 / 认领 / 订单 / 举报 / 个人中心。
+
+整改要点（对应 PDF 六阶段）：
+- 阶段6 安全专项：写操作一律 @require_POST（防 GET 型 CSRF）、跳转同源校验、
+  上传图片类型/大小/内容校验、下架物品对非相关人不可见；
+- 阶段5 状态机一致性：认领通过时联动驳回同物品其他申请、完成时防重复闭环、
+  订单“完成”仅允许在已进入履约(PAID)状态后操作；
+- 阶段6 测试与验收：所有分支均可被 scripts/smoke.py 与 app01/tests.py 覆盖。
+"""
 from django.contrib import messages
-from django.db.models import Q
+from django.db.models import F, Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.dateparse import parse_date
+from django.views.decorators.http import require_POST
 
 from .models import (CATEGORIES, Claim, ClaimStatus, Item, ItemStatus,
                      ItemType, Order, OrderStatus, Report, ReportStatus,
                      REPORT_REASONS, User)
-from .utils import admin_required, login_required, write_log
+from .utils import (admin_required, login_required, safe_redirect,
+                   validate_image_upload, write_log)
 
 
 # ---------------------------------------------------------------------------
@@ -66,10 +78,13 @@ def item_list(request):
 
     date_from = g.get("date_from", "").strip()
     date_to = g.get("date_to", "").strip()
-    if date_from:
-        qs = qs.filter(created_at__date__gte=date_from)
-    if date_to:
-        qs = qs.filter(created_at__date__lte=date_to)
+    # 日期必须是合法 YYYY-MM-DD，非法值忽略，避免 ValidationError 导致 500
+    d_from = parse_date(date_from) if date_from else None
+    d_to = parse_date(date_to) if date_to else None
+    if d_from:
+        qs = qs.filter(created_at__date__gte=d_from)
+    if d_to:
+        qs = qs.filter(created_at__date__lte=d_to)
 
     sort = g.get("sort", "new")
     if sort == "price_asc":
@@ -89,7 +104,16 @@ def item_list(request):
 # ---------------------------------------------------------------------------
 def item_detail(request, item_id):
     item = get_object_or_404(Item.objects.select_related("owner"), pk=item_id)
-    Item.objects.filter(pk=item.pk).update(view_count=item.view_count + 1)
+
+    # 已下架物品仅发布者本人 / 管理员可查看，避免下架信息仍被公开访问
+    if item.status == ItemStatus.REMOVED:
+        is_owner_or_admin = request.user.is_authenticated and (
+            item.owner_id == request.user.id or request.user.is_admin)
+        if not is_owner_or_admin:
+            raise Http404("该信息已下架")
+
+    # 浏览量用 F 表达式在数据库端自增，避免并发下丢失更新
+    Item.objects.filter(pk=item.pk).update(view_count=F("view_count") + 1)
     item.view_count += 1
 
     my_claim = my_order = None
@@ -137,6 +161,12 @@ def publish(request):
             except ValueError:
                 error = "价格需为不小于 0 的数字"
 
+        # 图片安全校验：扩展名白名单 + 大小 + 真实图片内容
+        if not error and image:
+            ok, img_error = validate_image_upload(image)
+            if not ok:
+                error = img_error
+
         if error:
             messages.error(request, error)
             return render(request, "publish.html", {"form": f})
@@ -158,6 +188,7 @@ def publish(request):
 # 认领申请
 # ---------------------------------------------------------------------------
 @login_required
+@require_POST
 def claim_apply(request, item_id):
     item = get_object_or_404(Item, pk=item_id)
     if item.type not in (ItemType.LOST, ItemType.FOUND):
@@ -191,6 +222,7 @@ def claim_apply(request, item_id):
 
 
 @login_required
+@require_POST
 def claim_review(request, claim_id):
     claim = get_object_or_404(Claim, pk=claim_id)
     item = claim.item
@@ -205,6 +237,11 @@ def claim_review(request, claim_id):
     note = request.POST.get("note", "").strip()
     now = timezone.now()
     if action == "approve":
+        # 同一物品最多一个申请进入“已通过”：其余待审核申请自动驳回，保证状态一致
+        Claim.objects.filter(item=item, status=ClaimStatus.PENDING) \
+            .exclude(pk=claim.pk).update(
+                status=ClaimStatus.REJECTED, reviewer=request.user, reviewed_at=now,
+                review_note="该物品已有通过的认领申请，系统自动驳回")
         claim.status = ClaimStatus.APPROVED
         claim.reviewer = request.user
         claim.review_note = note or "凭证核对通过"
@@ -224,10 +261,11 @@ def claim_review(request, claim_id):
         messages.info(request, "已驳回该认领申请")
     else:
         messages.error(request, "无效操作")
-    return redirect(request.META.get("HTTP_REFERER") or "/me/?tab=claims")
+    return safe_redirect(request, "/me/?tab=received")
 
 
 @login_required
+@require_POST
 def claim_complete(request, claim_id):
     claim = get_object_or_404(Claim, pk=claim_id)
     item = claim.item
@@ -237,6 +275,9 @@ def claim_complete(request, claim_id):
     if claim.status != ClaimStatus.APPROVED:
         messages.warning(request, "仅“已通过·待交接”的申请可以确认完成")
         return redirect("my_claims")
+    if item.status == ItemStatus.CLAIMED:
+        messages.warning(request, "该物品已完成认领，无需重复操作")
+        return safe_redirect(request, "/me/?tab=received")
 
     claim.status = ClaimStatus.COMPLETED
     claim.completed_at = timezone.now()
@@ -246,13 +287,14 @@ def claim_complete(request, claim_id):
     write_log(request, request.user, "claim_complete", "claim", claim.id,
               f"认领完成，物品闭环：{item.title}")
     messages.success(request, "已确认交接完成，物品状态更新为“已认领/已找回”")
-    return redirect("my_claims")
+    return safe_redirect(request, "/me/?tab=received")
 
 
 # ---------------------------------------------------------------------------
 # 二手交易
 # ---------------------------------------------------------------------------
 @login_required
+@require_POST
 def order_create(request, item_id):
     item = get_object_or_404(Item, pk=item_id)
     if item.type != ItemType.SALE:
@@ -286,6 +328,7 @@ def order_create(request, item_id):
 
 
 @login_required
+@require_POST
 def order_action(request, order_id, action):
     order = get_object_or_404(Order, pk=order_id)
     if request.user.id not in (order.buyer_id, order.seller_id) and not request.user.is_admin:
@@ -297,6 +340,8 @@ def order_action(request, order_id, action):
     status = order.status
     ok = False
 
+    # 状态机：PENDING 下卖家 confirm 或买家 pay 都可推进到 PAID（进入履约/待交货）；
+    # 仅 PAID 可 done；PENDING/PAID 可 cancel。先到先得，重复推进由状态判断拦截。
     if action == "confirm" and order.seller_id == request.user.id and status == OrderStatus.PENDING:
         order.status = OrderStatus.PAID
         order.paid_at = now
@@ -305,7 +350,7 @@ def order_action(request, order_id, action):
         order.status = OrderStatus.PAID
         order.paid_at = now
         ok, msg = True, "已标记付款，等待卖家交货"
-    elif action == "done" and status in (OrderStatus.PAID, OrderStatus.PENDING):
+    elif action == "done" and status == OrderStatus.PAID:
         order.status = OrderStatus.DONE
         order.done_at = now
         order.save()
@@ -318,20 +363,21 @@ def order_action(request, order_id, action):
         ok, msg = True, "订单已取消"
     else:
         messages.warning(request, "当前状态不允许该操作")
-        return redirect(request.META.get("HTTP_REFERER") or "/me/?tab=orders")
+        return safe_redirect(request, "/me/?tab=orders")
 
     if ok:
         order.save()
         write_log(request, request.user, f"order_{action}", "order", order.id,
                   f"订单{action}：{item.title}")
         messages.success(request, msg)
-    return redirect(request.META.get("HTTP_REFERER") or "/me/?tab=orders")
+    return safe_redirect(request, "/me/?tab=orders")
 
 
 # ---------------------------------------------------------------------------
 # 举报
 # ---------------------------------------------------------------------------
 @login_required
+@require_POST
 def report_create(request, item_id):
     item = get_object_or_404(Item, pk=item_id)
     reason = request.POST.get("reason", "").strip()
@@ -339,6 +385,14 @@ def report_create(request, item_id):
     if reason not in REPORT_REASONS:
         messages.error(request, "请选择举报原因")
         return redirect("item_detail", item_id=item_id)
+
+    # 同一用户对同一物品存在待处理举报时不重复建单
+    dup = Report.objects.filter(reporter=request.user, item=item,
+                                status=ReportStatus.PENDING).exists()
+    if dup:
+        messages.warning(request, "你已举报过该信息，平台正在处理，请勿重复提交")
+        return redirect("item_detail", item_id=item_id)
+
     report = Report.objects.create(reporter=request.user, item=item,
                                    target_user=item.owner, reason=reason, detail=detail,
                                    status=ReportStatus.PENDING)
@@ -354,17 +408,24 @@ def report_create(request, item_id):
 @login_required
 def me(request):
     tab = request.GET.get("tab", "items")
+    if tab not in ("items", "claims", "received", "orders"):
+        tab = "items"
     my_items = Item.objects.filter(owner=request.user).order_by("-created_at")
     my_claims = Claim.objects.filter(applicant=request.user).select_related(
         "item", "item__owner").order_by("-created_at")
+    # 我发布的物品收到的认领申请（发布者审核入口）
+    received_claims = Claim.objects.filter(item__owner=request.user).select_related(
+        "item", "applicant").order_by("-created_at")
     my_orders = Order.objects.filter(
         Q(buyer=request.user) | Q(seller=request.user)
     ).select_related("item", "buyer", "seller").order_by("-created_at")
     return render(request, "me.html", {
-        "tab": tab, "my_items": my_items, "my_claims": my_claims, "my_orders": my_orders})
+        "tab": tab, "my_items": my_items, "my_claims": my_claims,
+        "received_claims": received_claims, "my_orders": my_orders})
 
 
 @login_required
+@require_POST
 def item_remove(request, item_id):
     item = get_object_or_404(Item, pk=item_id)
     if item.owner_id != request.user.id and not request.user.is_admin:
@@ -377,4 +438,4 @@ def item_remove(request, item_id):
     item.save(update_fields=["status", "updated_at"])
     write_log(request, request.user, "item_remove", "item", item.id, f"下架信息：{item.title}")
     messages.info(request, "信息已下架")
-    return redirect(request.META.get("HTTP_REFERER") or "/me/?tab=items")
+    return safe_redirect(request, "/me/?tab=items")

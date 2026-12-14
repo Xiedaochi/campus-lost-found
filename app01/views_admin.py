@@ -1,199 +1,200 @@
 # -*- coding: utf-8 -*-
-"""管理后台视图：数据看板 / 信息 / 认领 / 订单 / 举报 / 用户 / 日志。"""
-from datetime import timedelta
+"""后台管理视图：看板 / 信息 / 认领 / 订单 / 举报 / 用户 / 日志。
+
+整改要点（对应 PDF 阶段6 安全专项与阶段5 可追溯）：
+- 所有写操作（下架/举报处理/封禁）加 @require_POST；
+- 封禁同时置 is_active=False（Django 认证层与自定义 status 双重生效），
+  解封恢复；登录视图对“密码正确但被封禁”给出明确提示；
+- 列表筛选参数走白名单，回跳用 urlencode，避免参数注入；
+- 所有后台写操作写 OperationLog 审计日志。
+"""
+from urllib.parse import urlencode
 
 from django.contrib import messages
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
-from .models import (Claim, ClaimStatus, Item, ItemStatus, ItemType,
-                     OperationLog, Order, OrderStatus, Report, ReportStatus,
-                     User, UserStatus)
-from .utils import admin_required, write_log
+from .models import (Claim, ClaimStatus, Item, ItemStatus, ItemType, Order,
+                     OrderStatus, OperationLog, Report, ReportStatus, User,
+                     UserStatus)
+from .utils import admin_required, safe_redirect, write_log
 
 
 @admin_required
 def dashboard(request):
-    cards = {
-        "items_total": Item.objects.count(),
-        "items_open": Item.objects.filter(status__in=[ItemStatus.OPEN, ItemStatus.ON_SALE]).count(),
-        "claims_pending": Claim.objects.filter(status=ClaimStatus.PENDING).count(),
-        "claims_done": Claim.objects.filter(status=ClaimStatus.COMPLETED).count(),
-        "orders_done": Order.objects.filter(status=OrderStatus.DONE).count(),
-        "reports_pending": Report.objects.filter(status=ReportStatus.PENDING).count(),
-        "users": User.objects.filter(role="user").count(),
-        "banned": User.objects.filter(status=UserStatus.BANNED).count(),
+    context = {
+        "user_count": User.objects.filter(role="user").count(),
+        "item_count": Item.objects.count(),
+        "claim_pending": Claim.objects.filter(status=ClaimStatus.PENDING).count(),
+        "order_count": Order.objects.count(),
+        "report_pending": Report.objects.filter(status=ReportStatus.PENDING).count(),
+        "item_by_type": Item.objects.values("type").annotate(n=Count("id")),
+        "recent_reports": Report.objects.select_related("item", "reporter")
+        .order_by("-created_at")[:5],
+        "recent_logs": OperationLog.objects.select_related("user").order_by("-created_at")[:8],
     }
-
-    # 近 7 天发布趋势（后端算好柱高百分比，模板直接渲染）
-    today = timezone.now().date()
-    trend = []
-    raw_vals = []
-    for i in range(6, -1, -1):
-        d = today - timedelta(days=i)
-        c = Item.objects.filter(created_at__date=d).count()
-        raw_vals.append(c)
-        trend.append({"day": d.strftime("%m-%d"), "count": c, "height": 0})
-    max_v = max(raw_vals) if raw_vals else 0
-    for row in trend:
-        row["height"] = round(row["count"] / max_v * 100) if max_v > 0 else 0
-
-    # 分类分布
-    cat_rows = Item.objects.values("category").annotate(c=Count("id")).order_by("-c")
-
-    # 类型分布 + 环形图分段（后端算好百分比，模板直接渲染 conic-gradient）
-    type_rows = {r["type"]: r["c"] for r in
-                 Item.objects.values("type").annotate(c=Count("id"))}
-    type_total = sum(type_rows.values())
-    donut_colors = {"lost": "#f59e0b", "found": "#16a34a", "sale": "#2563eb"}
-    type_segments, acc = [], 0.0
-    for key, label in ItemType.choices:
-        c = type_rows.get(key, 0)
-        pct = round(c / type_total * 100, 2) if type_total else 0.0
-        type_segments.append({"key": key, "label": label, "count": c, "pct": pct,
-                              "color": donut_colors[key], "start": round(acc, 2),
-                              "end": round(acc + pct, 2)})
-        acc += pct
-    donut_gradient = ", ".join(
-        f"{s['color']} {s['start']}% {s['end']}%" for s in type_segments)
-
-    claim_total = Claim.objects.filter(
-        status__in=[ClaimStatus.COMPLETED, ClaimStatus.REJECTED]).count()
-    claim_ok = Claim.objects.filter(status=ClaimStatus.COMPLETED).count()
-    claim_rate = round(claim_ok / claim_total * 100, 1) if claim_total else 0.0
-
-    pending_reports = Report.objects.filter(status=ReportStatus.PENDING) \
-        .select_related("item", "reporter").order_by("-created_at")[:5]
-    pending_claims = Claim.objects.filter(status=ClaimStatus.PENDING) \
-        .select_related("item", "applicant").order_by("-created_at")[:5]
-
-    return render(request, "admin/dashboard.html", {
-        "cards": cards, "trend": trend,
-        "cat_rows": cat_rows, "type_segments": type_segments,
-        "donut_gradient": donut_gradient, "type_total": type_total,
-        "claim_rate": claim_rate, "claim_total": claim_total,
-        "pending_reports": pending_reports, "pending_claims": pending_claims})
+    return render(request, "admin/dashboard.html", context)
 
 
 @admin_required
 def admin_items(request):
-    status = request.GET.get("status", "")
-    typ = request.GET.get("type", "")
-    qs = Item.objects.select_related("owner").all()
-    if status:
-        qs = qs.filter(status=status)
+    typ = request.GET.get("type", "").strip()
+    status = request.GET.get("status", "").strip()
+    kw = request.GET.get("q", "").strip()
+    qs = Item.objects.select_related("owner").order_by("-created_at")
     if typ in ItemType.values:
         qs = qs.filter(type=typ)
-    qs = qs.order_by("-created_at")
+    if status in ItemStatus.values:
+        qs = qs.filter(status=status)
+    if kw:
+        qs = qs.filter(Q(title__icontains=kw) | Q(description__icontains=kw)
+                       | Q(owner__username__icontains=kw))
     return render(request, "admin/items.html",
-                 {"items": qs, "status": status, "typ": typ})
+                 {"items": qs[:200], "typ": typ, "status": status, "kw": kw,
+                  "status_choices": ItemStatus.choices})
 
 
 @admin_required
+@require_POST
 def takedown(request, item_id):
     item = get_object_or_404(Item, pk=item_id)
-    reason = request.POST.get("reason", "违规下架").strip() or "违规下架"
+    reason = request.POST.get("reason", "").strip() or "违规内容"
     item.status = ItemStatus.REMOVED
     item.save(update_fields=["status", "updated_at"])
     write_log(request, request.user, "admin_takedown", "item", item.id,
-              f"后台下架：{item.title}，原因：{reason}")
-    messages.success(request, f"已下架违规信息：{item.title}")
-    return redirect(request.META.get("HTTP_REFERER") or "/admin/items/")
+              f"管理员下架：{item.title}；原因：{reason}")
+    messages.success(request, f"已下架信息：{item.title}")
+    return safe_redirect(request, "/admin/items/")
 
 
 @admin_required
 def admin_claims(request):
-    status = request.GET.get("status", "")
-    qs = Claim.objects.select_related("item", "applicant", "item__owner").all()
-    if status:
+    status = request.GET.get("status", "").strip()
+    qs = Claim.objects.select_related("item", "applicant", "item__owner").order_by("-created_at")
+    if status in ClaimStatus.values:
         qs = qs.filter(status=status)
-    qs = qs.order_by("-created_at")
-    return render(request, "admin/claims.html", {"claims": qs, "status": status})
+    return render(request, "admin/claims.html",
+                 {"claims": qs[:200], "status": status})
 
 
 @admin_required
 def admin_orders(request):
-    status = request.GET.get("status", "")
-    qs = Order.objects.select_related("item", "buyer", "seller").all()
-    if status:
+    status = request.GET.get("status", "").strip()
+    qs = Order.objects.select_related("item", "buyer", "seller").order_by("-created_at")
+    if status in OrderStatus.values:
         qs = qs.filter(status=status)
-    qs = qs.order_by("-created_at")
-    return render(request, "admin/orders.html", {"orders": qs, "status": status})
+    return render(request, "admin/orders.html",
+                 {"orders": qs[:200], "status": status})
 
 
 @admin_required
 def admin_reports(request):
-    status = request.GET.get("status", ReportStatus.PENDING)
-    qs = Report.objects.select_related("item", "reporter", "target_user").all()
+    status = request.GET.get("status", "pending").strip()
+    if status not in ReportStatus.values:
+        status = "pending"
+    qs = Report.objects.select_related("item", "reporter", "target_user") \
+        .order_by("-created_at")
     if status:
         qs = qs.filter(status=status)
-    qs = qs.order_by("-created_at")
-    return render(request, "admin/reports.html", {"reports": qs, "status": status})
+    return render(request, "admin/reports.html",
+                 {"reports": qs[:200], "status": status})
 
 
 @admin_required
+@require_POST
 def report_handle(request, report_id):
     report = get_object_or_404(Report, pk=report_id)
     action = request.POST.get("action", "")
-    note = request.POST.get("note", "").strip()
-    now = timezone.now()
+    # 回跳状态白名单，避免把任意参数拼进 URL
+    back_status = request.GET.get("status", "pending")
+    if back_status not in ReportStatus.values:
+        back_status = "pending"
 
     if action == "resolve":
         report.status = ReportStatus.RESOLVED
         report.handler = request.user
-        report.handle_note = note or "已核实并处理"
-        report.handled_at = now
+        report.handle_note = request.POST.get("note", "").strip() or "管理员已核实处理"
+        report.handled_at = timezone.now()
         report.save()
+
+        # 可选：同时下架被举报物品（已成交/已认领的终态物品不覆盖状态）
         if request.POST.get("takedown") == "1" and report.item_id:
-            Item.objects.filter(pk=report.item_id).update(status=ItemStatus.REMOVED)
+            Item.objects.filter(pk=report.item_id) \
+                .exclude(status__in=[ItemStatus.SOLD, ItemStatus.CLAIMED]) \
+                .update(status=ItemStatus.REMOVED)
+
+        # 可选：同时封禁被举报用户（认证层 + 自定义状态双重失效）
         if request.POST.get("ban_user") == "1" and report.target_user_id:
-            User.objects.filter(pk=report.target_user_id).update(status=UserStatus.BANNED)
+            target = report.target_user
+            target.status = UserStatus.BANNED
+            target.is_active = False
+            target.save(update_fields=["status", "is_active"])
+            write_log(request, request.user, "admin_ban_from_report", "user",
+                      target.id, f"处理举报 #{report.id} 时联动封禁：{target.username}")
+
         write_log(request, request.user, "report_resolve", "report", report.id,
-                  f"处理举报 #{report.id}：{note}")
+                  f"处理举报 #{report.id}，下架={request.POST.get('takedown') == '1'}，"
+                  f"封禁={request.POST.get('ban_user') == '1'}")
         messages.success(request, "举报已处理")
     elif action == "reject":
         report.status = ReportStatus.REJECTED
         report.handler = request.user
-        report.handle_note = note or "举报不成立"
-        report.handled_at = now
+        report.handle_note = request.POST.get("note", "").strip() or "举报不成立"
+        report.handled_at = timezone.now()
         report.save()
         write_log(request, request.user, "report_reject", "report", report.id,
                   f"驳回举报 #{report.id}")
         messages.info(request, "举报已驳回")
     else:
         messages.error(request, "无效操作")
-    return redirect(f"/admin/reports/?status={request.GET.get('status', 'pending')}")
+
+    return redirect(f"/admin/reports/?{urlencode({'status': back_status})}")
 
 
 @admin_required
 def admin_users(request):
     kw = request.GET.get("q", "").strip()
     qs = User.objects.filter(role="user").annotate(
-        item_count=Count("items"), report_count=Count("reports_received"))
+        item_count=Count("items"),
+        claim_count=Count("claims"),
+        order_count=Count("bought_orders"),
+        report_count=Count("reports_received"))
     if kw:
-        qs = qs.filter(username__icontains=kw) | qs.filter(nickname__icontains=kw) \
-            | qs.filter(college__icontains=kw)
-    qs = qs.order_by("-date_joined")
-    return render(request, "admin/users.html", {"users": qs, "kw": kw})
+        qs = qs.filter(Q(username__icontains=kw) | Q(nickname__icontains=kw)
+                       | Q(college__icontains=kw))
+    return render(request, "admin/users.html",
+                 {"users": qs.order_by("-date_joined")[:200], "kw": kw})
 
 
 @admin_required
+@require_POST
 def user_ban(request, user_id):
-    user = get_object_or_404(User, pk=user_id, role="user")
-    if user.status == UserStatus.BANNED:
-        user.status = UserStatus.ACTIVE
-        action, msg = "user_unban", f"已解封用户：{user.nickname}"
+    target = get_object_or_404(User, pk=user_id, role="user")
+    q = request.GET.get("q", "").strip()
+    if target.status == UserStatus.BANNED:
+        target.status = UserStatus.ACTIVE
+        target.is_active = True
+        msg = f"已解封用户：{target.nickname}"
+        log_action = "user_unban"
     else:
-        user.status = UserStatus.BANNED
-        action, msg = "user_ban", f"已封禁用户：{user.nickname}"
-    user.save(update_fields=["status"])
-    write_log(request, request.user, action, "user", user.id, msg)
+        target.status = UserStatus.BANNED
+        target.is_active = False  # 认证层同步失效，纵深防御
+        msg = f"已封禁用户：{target.nickname}"
+        log_action = "user_ban"
+    target.save(update_fields=["status", "is_active"])
+    write_log(request, request.user, log_action, "user", target.id, msg)
     messages.success(request, msg)
-    return redirect(f"/admin/users/?q={request.GET.get('q', '')}")
+    # q 经 urlencode 编码，避免特殊字符破坏回跳地址
+    return redirect(f"/admin/users/?{urlencode({'q': q})}")
 
 
 @admin_required
 def admin_logs(request):
-    logs = OperationLog.objects.select_related("user").all()[:300]
-    return render(request, "admin/logs.html", {"logs": logs})
+    qs = OperationLog.objects.select_related("user").order_by("-created_at")
+    action = request.GET.get("action", "").strip()
+    if action:
+        qs = qs.filter(action__icontains=action)
+    return render(request, "admin/logs.html",
+                 {"logs": qs[:300], "action": action})
