@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ code|default:'错误' }} · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<div class="page-wrap" style="text-align:center;padding-top:70px;">
+  <div style="font-size:80px;font-weight:800;color:var(--primary);">{{ code|default:'!' }}</div>
+  <p style="font-size:17px;color:var(--ink-2);margin:10px 0 24px;">{{ message|default:'页面或信息不存在' }}</p>
+  <a class="btn btn-primary" href="{% url 'index' %}">返回首页</a>
+</div>
+{% endblock %}

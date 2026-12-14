@@ -1,0 +1,35 @@
+{% load app_tags %}
+<a class="item-card" href="{% url 'item_detail' it.id %}">
+  <div class="item-thumb">
+    {% if it.image %}<img src="{{ it.image.url }}" alt="{{ it.title }}">
+    {% else %}{% if it.type == 'lost' %}🔍{% elif it.type == 'found' %}📦{% else %}🛍️{% endif %}{% endif %}
+  </div>
+  <div class="item-body">
+    <div>
+      {% if it.type == 'lost' %}<span class="badge badge-lost">寻物启事</span>
+      {% elif it.type == 'found' %}<span class="badge badge-found">招领启事</span>
+      {% else %}<span class="badge badge-sale">二手交易</span>{% endif %}
+      {% if it.status == 'open' %}
+        {% if it.type == 'lost' %}<span class="badge badge-open">寻找中</span>
+        {% elif it.type == 'found' %}<span class="badge badge-open">待认领</span>
+        {% else %}<span class="badge badge-open">在售</span>{% endif %}
+      {% elif it.status == 'on_sale' %}<span class="badge badge-open">在售</span>
+      {% elif it.status == 'claimed' %}<span class="badge badge-claimed">已认领/找回</span>
+      {% elif it.status == 'sold' %}<span class="badge badge-sold">已售出</span>
+      {% elif it.status == 'removed' %}<span class="badge badge-removed">已下架</span>
+      {% endif %}
+    </div>
+    <div class="item-title">{{ it.title }}</div>
+    <div class="item-meta">📍 {{ it.location|default:'地点未填' }} · 👁 {{ it.view_count }}</div>
+    <div class="item-foot">
+      {% if it.type == 'sale' %}
+        <span class="price"><small>¥</small>{{ it.price|floatformat:0 }}</span>
+      {% elif it.price > 0 %}
+        <span class="price free">悬赏 ¥{{ it.price|floatformat:0 }}</span>
+      {% else %}
+        <span class="price free">无偿</span>
+      {% endif %}
+      <span class="item-meta">{{ it.created_at|date:"m-d H:i" }}</span>
+    </div>
+  </div>
+</a>

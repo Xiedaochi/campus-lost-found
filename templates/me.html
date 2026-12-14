@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% load app_tags %}
+{% block title %}个人中心 · {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-top:24px;">
+  <div class="card" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+    <span class="avatar" style="width:58px;height:58px;font-size:22px;">{{ user.nickname|first }}</span>
+    <div style="flex:1;min-width:200px;">
+      <div style="font-size:19px;font-weight:700;">
+        {{ user.nickname }}
+        {% if user.is_admin %}<span class="badge badge-admin">管理员</span>{% endif %}
+        {% if user.status == 'banned' %}<span class="badge badge-banned">已封禁</span>{% endif %}
+      </div>
+      <div style="color:var(--ink-3);font-size:13px;margin-top:3px;">
+        @{{ user.username }} · {{ user.college|default:'未填写学院' }} · {{ user.phone|default:'未留手机' }}
+      </div>
+    </div>
+    <a class="btn btn-primary" href="{% url 'publish' %}">＋ 发布新信息</a>
+  </div>
+
+  <div class="tabs">
+    <a href="{% url 'me' %}?tab=items" class="{% if tab == 'items' %}active{% endif %}">我发布的（{{ my_items|length }}）</a>
+    <a href="{% url 'me' %}?tab=claims" class="{% if tab == 'claims' %}active{% endif %}">我的认领（{{ my_claims|length }}）</a>
+    <a href="{% url 'me' %}?tab=orders" class="{% if tab == 'orders' %}active{% endif %}">我的订单（{{ my_orders|length }}）</a>
+  </div>
+
+  {% if tab == 'items' %}
+    <div class="card" style="padding:0;">
+      {% if my_items %}
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>信息</th><th>类型</th><th>价格</th><th>状态</th><th>浏览</th><th>发布时间</th><th>操作</th></tr></thead>
+          <tbody>
+          {% for it in my_items %}
+            <tr>
+              <td class="cell-title"><a href="{% url 'item_detail' it.id %}">{{ it.title }}</a></td>
+              <td>{% if it.type == 'lost' %}<span class="badge badge-lost">寻物</span>{% elif it.type == 'found' %}<span class="badge badge-found">招领</span>{% else %}<span class="badge badge-sale">二手</span>{% endif %}</td>
+              <td>{% if it.type == 'sale' %}¥{{ it.price|floatformat:0 }}{% elif it.price > 0 %}悬赏¥{{ it.price|floatformat:0 }}{% else %}—{% endif %}</td>
+              <td>{% if it.status == 'open' %}{% if it.type == 'lost' %}<span class="badge badge-open">寻找中</span>{% elif it.type == 'found' %}<span class="badge badge-open">待认领</span>{% else %}<span class="badge badge-open">在售</span>{% endif %}{% elif it.status == 'on_sale' %}<span class="badge badge-open">在售</span>{% elif it.status == 'claimed' %}<span class="badge badge-claimed">已认领/找回</span>{% elif it.status == 'sold' %}<span class="badge badge-sold">已售出</span>{% elif it.status == 'removed' %}<span class="badge badge-removed">已下架</span>{% endif %}</td>
+              <td>{{ it.view_count }}</td>
+              <td style="white-space:nowrap;">{{ it.created_at|date:"m-d H:i" }}</td>
+              <td class="table-actions">
+                <a class="btn btn-outline btn-sm" href="{% url 'item_detail' it.id %}">查看</a>
+                {% if it.status == 'open' or it.status == 'on_sale' %}
+                <form method="post" action="{% url 'item_remove' it.id %}"
+                      onsubmit="return confirm('确定下架该信息？');">
+                  {% csrf_token %}
+                  <button class="btn btn-outline btn-sm" type="submit" style="color:var(--danger);">下架</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        {% empty_state '📝' '你还没有发布过信息' '去发布' '/publish/' %}
+      {% endif %}
+    </div>
+
+  {% elif tab == 'claims' %}
+    <div class="card" style="padding:0;">
+      {% if my_claims %}
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>物品</th><th>发布者</th><th>我的凭证</th><th>状态</th><th>审核备注</th><th>时间</th><th>操作</th></tr></thead>
+          <tbody>
+          {% for c in my_claims %}
+            <tr>
+              <td class="cell-title"><a href="{% url 'item_detail' c.item_id %}">{{ c.item.title }}</a></td>
+              <td>{{ c.item.owner.nickname }}</td>
+              <td style="max-width:200px;">{{ c.proof }}</td>
+              <td><span class="badge badge-{{ c.status }}">{{ claim_status_map|get_item:c.status }}</span></td>
+              <td style="max-width:160px;color:var(--ink-3);">{{ c.review_note|default:'—' }}</td>
+              <td style="white-space:nowrap;">{{ c.created_at|date:"m-d H:i" }}</td>
+              <td><a class="btn btn-outline btn-sm" href="{% url 'item_detail' c.item_id %}">详情</a></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        {% empty_state '📦' '你还没有提交过认领申请' '去看看招领/寻物' '/items/?type=found' %}
+      {% endif %}
+    </div>
+
+  {% elif tab == 'orders' %}
+    <div class="card" style="padding:0;">
+      {% if my_orders %}
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>商品</th><th>角色</th><th>对方</th><th>金额</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
+          <tbody>
+          {% for o in my_orders %}
+            <tr>
+              <td class="cell-title"><a href="{% url 'item_detail' o.item_id %}">{{ o.item.title }}</a></td>
+              <td>{% if o.buyer_id == user.id %}<span class="badge badge-sale">我是买家</span>{% else %}<span class="badge badge-found">我是卖家</span>{% endif %}</td>
+              <td>{% if o.buyer_id == user.id %}{{ o.seller.nickname }}{% else %}{{ o.buyer.nickname }}{% endif %}</td>
+              <td style="color:var(--danger);font-weight:700;">¥{{ o.price|floatformat:0 }}</td>
+              <td><span class="badge badge-{{ o.status }}">{{ order_status_map|get_item:o.status }}</span></td>
+              <td style="white-space:nowrap;">{{ o.created_at|date:"m-d H:i" }}</td>
+              <td class="table-actions">
+                {% if o.status == 'pending' %}
+                  {% if o.seller_id == user.id %}
+                  <form method="post" action="{% url 'order_action' o.id 'confirm' %}">
+                    {% csrf_token %}
+                    <button class="btn btn-success btn-sm" type="submit">确认订单</button>
+                  </form>
+                  {% endif %}
+                  {% if o.buyer_id == user.id %}
+                  <form method="post" action="{% url 'order_action' o.id 'pay' %}">
+                    {% csrf_token %}
+                    <button class="btn btn-primary btn-sm" type="submit">标记已付款</button>
+                  </form>
+                  {% endif %}
+                  <form method="post" action="{% url 'order_action' o.id 'cancel' %}"
+                        onsubmit="return confirm('确定取消该订单？');">
+                    {% csrf_token %}
+                    <button class="btn btn-outline btn-sm" type="submit" style="color:var(--danger);">取消</button>
+                  </form>
+                {% elif o.status == 'paid' %}
+                  <form method="post" action="{% url 'order_action' o.id 'done' %}">
+                    {% csrf_token %}
+                    <button class="btn btn-success btn-sm" type="submit">确认完成交易</button>
+                  </form>
+                  <form method="post" action="{% url 'order_action' o.id 'cancel' %}"
+                        onsubmit="return confirm('确定取消该订单？');">
+                    {% csrf_token %}
+                    <button class="btn btn-outline btn-sm" type="submit" style="color:var(--danger);">取消</button>
+                  </form>
+                {% else %}
+                  <span style="color:var(--ink-3);font-size:12px;">已结束</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        {% empty_state '🛍️' '你还没有任何交易订单' '去二手市场逛逛' '/items/?type=sale' %}
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

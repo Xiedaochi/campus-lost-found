@@ -1,0 +1,6 @@
+# 校园失物招领与二手交易平台 —— 依赖清单
+# 课程环境：Python 3.9 + Django 4.2（本机全局已装 Django 4.2.30 / mysqlclient）
+# 安装：python -m pip install -r requirements.txt
+Django==4.2.16
+mysqlclient==2.2.4      # MySQL 驱动；未装 MySQL 时用 SQLite 演示模式（settings_test）
+Pillow==10.4.0          # 物品图片上传（ImageField）

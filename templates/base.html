@@ -1,0 +1,68 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}{{ APP_NAME }}{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+<nav class="navbar">
+  <div class="inner">
+    <a class="logo" href="{% url 'index' %}">
+      <span class="mark">🎓</span><span>校园失物招领 · 二手交易</span>
+    </a>
+    <div class="nav-links">
+      <a href="{% url 'index' %}" class="{% if request.resolver_match.url_name == 'index' %}active{% endif %}">首页</a>
+      <a href="{% url 'item_list' %}?type=lost" class="{% if request.GET.type == 'lost' %}active{% endif %}">寻物启事</a>
+      <a href="{% url 'item_list' %}?type=found" class="{% if request.GET.type == 'found' %}active{% endif %}">招领启事</a>
+      <a href="{% url 'item_list' %}?type=sale" class="{% if request.GET.type == 'sale' %}active{% endif %}">二手市场</a>
+      <a href="{% url 'publish' %}" class="{% if request.resolver_match.url_name == 'publish' %}active{% endif %}">＋ 发布</a>
+    </div>
+    <div class="nav-right">
+      {% if user.is_authenticated %}
+        {% if user.is_admin %}
+          <a class="btn btn-outline btn-sm" href="{% url 'admin_dashboard' %}">管理后台</a>
+        {% endif %}
+        <a class="nav-user" href="{% url 'me' %}">
+          <span class="avatar">{{ user.nickname|first }}</span>
+          <span>{{ user.nickname }}</span>
+        </a>
+        <a class="btn btn-outline btn-sm" href="{% url 'logout' %}">退出</a>
+      {% else %}
+        <a class="btn btn-outline btn-sm" href="{% url 'login' %}">登录</a>
+        <a class="btn btn-primary btn-sm" href="{% url 'register' %}">注册</a>
+      {% endif %}
+    </div>
+  </div>
+</nav>
+
+{% if messages %}
+  <div class="flash-wrap">
+    {% for message in messages %}
+      <div class="flash {{ message.tags }}">
+        <span>{% if message.tags == 'success' %}✅{% elif message.tags == 'error' %}⚠️{% elif message.tags == 'warning' %}🔔{% else %}ℹ️{% endif %}</span>
+        <span>{{ message }}</span>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% block content %}{% endblock %}
+
+<footer class="footer">
+  <div class="inner">
+    <div>🎓 校园失物招领与二手交易平台 · 让每一件物品都有去向</div>
+    <div>
+      <a href="{% url 'item_list' %}?type=lost">寻物</a> ·
+      <a href="{% url 'item_list' %}?type=found">招领</a> ·
+      <a href="{% url 'item_list' %}?type=sale">二手</a> ·
+      <a href="{% url 'admin_dashboard' %}">管理后台</a>
+    </div>
+  </div>
+</footer>
+<script src="{% static 'js/main.js' %}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,53 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block atitle %}管理后台{% endblock %} · {{ APP_NAME }}</title>
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+<nav class="navbar">
+  <div class="inner">
+    <a class="logo" href="{% url 'index' %}"><span class="mark">🎓</span><span>平台管理后台</span></a>
+    <div class="nav-links">
+      <a href="{% url 'index' %}">← 返回前台</a>
+    </div>
+    <div class="nav-right">
+      <span class="nav-user"><span class="avatar">{{ user.nickname|first }}</span>{{ user.nickname }}</span>
+      <a class="btn btn-outline btn-sm" href="{% url 'logout' %}">退出</a>
+    </div>
+  </div>
+</nav>
+
+{% if messages %}
+  <div class="flash-wrap">
+    {% for message in messages %}
+      <div class="flash {{ message.tags }}">
+        <span>{% if message.tags == 'success' %}✅{% elif message.tags == 'error' %}⚠️{% elif message.tags == 'warning' %}🔔{% else %}ℹ️{% endif %}</span>
+        <span>{{ message }}</span>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+<div class="admin-layout">
+  <aside class="admin-side">
+    <div class="side-title">运营管理</div>
+    <a href="{% url 'admin_dashboard' %}" class="{% if request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}">📊 数据看板</a>
+    <a href="{% url 'admin_items' %}" class="{% if request.resolver_match.url_name == 'admin_items' %}active{% endif %}">📦 信息管理</a>
+    <a href="{% url 'admin_claims' %}" class="{% if request.resolver_match.url_name == 'admin_claims' %}active{% endif %}">📝 认领监管</a>
+    <a href="{% url 'admin_orders' %}" class="{% if request.resolver_match.url_name == 'admin_orders' %}active{% endif %}">🛍️ 交易监管</a>
+    <a href="{% url 'admin_reports' %}" class="{% if request.resolver_match.url_name == 'admin_reports' %}active{% endif %}">🚩 举报处理</a>
+    <a href="{% url 'admin_users' %}" class="{% if request.resolver_match.url_name == 'admin_users' %}active{% endif %}">👥 用户管理</a>
+    <a href="{% url 'admin_logs' %}" class="{% if request.resolver_match.url_name == 'admin_logs' %}active{% endif %}">📜 操作日志</a>
+  </aside>
+  <main class="admin-main">
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<script src="{% static 'js/main.js' %}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

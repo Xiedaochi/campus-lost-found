@@ -1,0 +1,61 @@
+{% extends "admin/_layout.html" %}
+{% load app_tags %}
+{% block atitle %}信息管理{% endblock %}
+{% block content %}
+<h1>📦 信息管理</h1>
+<div class="page-sub">查看全平台发布信息，对违规内容执行下架处置</div>
+
+<div class="filter-bar" style="padding:14px 18px;">
+  <form method="get" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+    <select name="type" class="form-control" style="min-width:130px;">
+      <option value="">全部类型</option>
+      {% for k,v in item_types.items %}<option value="{{ k }}" {% if typ == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+    </select>
+    <select name="status" class="form-control" style="min-width:130px;">
+      <option value="">全部状态</option>
+      <option value="open" {% if status == 'open' %}selected{% endif %}>寻找中/待认领</option>
+      <option value="on_sale" {% if status == 'on_sale' %}selected{% endif %}>在售</option>
+      <option value="claimed" {% if status == 'claimed' %}selected{% endif %}>已认领</option>
+      <option value="sold" {% if status == 'sold' %}selected{% endif %}>已售出</option>
+      <option value="removed" {% if status == 'removed' %}selected{% endif %}>已下架</option>
+    </select>
+    <button class="btn btn-primary" type="submit">筛选</button>
+    <a class="btn btn-outline" href="{% url 'admin_items' %}">重置</a>
+  </form>
+</div>
+
+<div class="card" style="padding:0;">
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>ID</th><th>标题</th><th>类型</th><th>发布者</th><th>分类</th><th>价格</th><th>状态</th><th>浏览</th><th>发布时间</th><th>操作</th></tr></thead>
+      <tbody>
+      {% for it in items %}
+        <tr>
+          <td>#{{ it.id }}</td>
+          <td class="cell-title"><a href="{% url 'item_detail' it.id %}" target="_blank">{{ it.title }}</a></td>
+          <td>{% if it.type == 'lost' %}<span class="badge badge-lost">寻物</span>{% elif it.type == 'found' %}<span class="badge badge-found">招领</span>{% else %}<span class="badge badge-sale">二手</span>{% endif %}</td>
+          <td>{{ it.owner.nickname }}</td>
+          <td>{{ it.category }}</td>
+          <td>{% if it.type == 'sale' %}¥{{ it.price|floatformat:0 }}{% elif it.price > 0 %}¥{{ it.price|floatformat:0 }}{% else %}—{% endif %}</td>
+          <td>{% if it.status == 'open' %}{% if it.type == 'lost' %}<span class="badge badge-open">寻找中</span>{% elif it.type == 'found' %}<span class="badge badge-open">待认领</span>{% else %}<span class="badge badge-open">在售</span>{% endif %}{% elif it.status == 'on_sale' %}<span class="badge badge-open">在售</span>{% elif it.status == 'claimed' %}<span class="badge badge-claimed">已认领</span>{% elif it.status == 'sold' %}<span class="badge badge-sold">已售出</span>{% elif it.status == 'removed' %}<span class="badge badge-removed">已下架</span>{% endif %}</td>
+          <td>{{ it.view_count }}</td>
+          <td style="white-space:nowrap;">{{ it.created_at|date:"m-d H:i" }}</td>
+          <td class="table-actions">
+            {% if it.status != 'removed' and it.status != 'sold' and it.status != 'claimed' %}
+            <form method="post" action="{% url 'admin_takedown' it.id %}"
+                  onsubmit="var r=prompt('请输入下架原因（将记入操作日志）：','违规内容'); if(r===null)return false; this.querySelector('[name=reason]').value=r; return confirm('确认下架该信息？');">
+              {% csrf_token %}
+              <input type="hidden" name="reason" value="违规下架">
+              <button class="btn btn-danger btn-sm" type="submit">下架</button>
+            </form>
+            {% else %}<span style="color:var(--ink-3);font-size:12px;">终态</span>{% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="10" style="text-align:center;color:var(--ink-3);padding:40px;">暂无数据</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

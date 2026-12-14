@@ -1,0 +1,42 @@
+{% extends "admin/_layout.html" %}
+{% load app_tags %}
+{% block atitle %}认领监管{% endblock %}
+{% block content %}
+<h1>📝 认领监管</h1>
+<div class="page-sub">监管全平台认领申请与审核状态，认领审核由物品发布者执行，管理员可监督</div>
+
+<div class="filter-bar" style="padding:14px 18px;">
+  <form method="get" style="display:flex;gap:10px;align-items:center;">
+    <select name="status" class="form-control" style="min-width:150px;" onchange="this.form.submit()">
+      <option value="">全部状态</option>
+      {% for k,v in claim_status_map.items %}<option value="{{ k }}" {% if status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+    </select>
+    <a class="btn btn-outline" href="{% url 'admin_claims' %}">重置</a>
+  </form>
+</div>
+
+<div class="card" style="padding:0;">
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>ID</th><th>物品</th><th>申请人</th><th>发布者</th><th>联系方式</th><th>认领凭证</th><th>状态</th><th>审核备注</th><th>申请时间</th></tr></thead>
+      <tbody>
+      {% for c in claims %}
+        <tr>
+          <td>#{{ c.id }}</td>
+          <td class="cell-title"><a href="{% url 'item_detail' c.item_id %}" target="_blank">{{ c.item.title }}</a></td>
+          <td>{{ c.applicant.nickname }}</td>
+          <td>{{ c.item.owner.nickname }}</td>
+          <td>{{ c.contact }}</td>
+          <td style="max-width:220px;">{{ c.proof }}</td>
+          <td><span class="badge badge-{{ c.status }}">{{ claim_status_map|get_item:c.status }}</span></td>
+          <td style="max-width:160px;color:var(--ink-3);">{{ c.review_note|default:'—' }}</td>
+          <td style="white-space:nowrap;">{{ c.created_at|date:"m-d H:i" }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="9" style="text-align:center;color:var(--ink-3);padding:40px;">暂无数据</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

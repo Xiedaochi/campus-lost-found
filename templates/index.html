@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load app_tags %}
+{% block title %}首页 · {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="container">
+    <h1>丢了东西有人帮，闲置物品有去处</h1>
+    <p>把“找一找”和“卖一卖”收进同一个平台：发布要登记，检索能筛，认领要审批，交易要留痕。</p>
+    <form class="hero-search" action="{% url 'item_list' %}" method="get">
+      <select name="type">
+        <option value="">全部类型</option>
+        <option value="lost">寻物启事</option>
+        <option value="found">招领启事</option>
+        <option value="sale">二手交易</option>
+      </select>
+      <input type="text" name="q" placeholder="搜索物品名称、描述或地点，如：校园卡 / 图书馆 / 键盘">
+      <button class="btn btn-primary" type="submit">🔍 搜索</button>
+    </form>
+    <div class="hero-stats">
+      <div><div class="num">{{ stats.items }}</div><div class="lbl">累计信息发布</div></div>
+      <div><div class="num">{{ stats.claims_done }}</div><div class="lbl">成功认领</div></div>
+      <div><div class="num">{{ stats.orders_done }}</div><div class="lbl">完成交易</div></div>
+      <div><div class="num">{{ stats.users }}</div><div class="lbl">注册同学</div></div>
+    </div>
+  </div>
+</section>
+
+<div class="container">
+  <section class="section">
+    <div class="type-grid">
+      <a class="type-card" href="{% url 'item_list' %}?type=lost">
+        <div class="ico ico-lost">🔍</div>
+        <div><h3>我丢了东西</h3><p>发布寻物启事，登记丢失地点与时间，等待好心人联系</p></div>
+      </a>
+      <a class="type-card" href="{% url 'item_list' %}?type=found">
+        <div class="ico ico-found">📦</div>
+        <div><h3>我捡到东西</h3><p>发布招领启事，通过凭证审核把物品还给失主</p></div>
+      </a>
+      <a class="type-card" href="{% url 'item_list' %}?type=sale">
+        <div class="ico ico-sale">🛍️</div>
+        <div><h3>闲置二手交易</h3><p>发布闲置、在线下单、状态留痕，校园内安全交接</p></div>
+      </a>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>最新发布</h2>
+      <a class="more" href="{% url 'item_list' %}">查看全部 →</a>
+    </div>
+    <div class="item-grid">
+      {% for it in latest %}
+        {% item_card it %}
+      {% empty %}
+        <p style="grid-column:1/-1;color:var(--ink-3);text-align:center;padding:30px;">暂无信息，快来发布第一条吧～</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

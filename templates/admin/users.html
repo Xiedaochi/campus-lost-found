@@ -1,0 +1,54 @@
+{% extends "admin/_layout.html" %}
+{% block atitle %}用户管理{% endblock %}
+{% block content %}
+<h1>👥 用户管理</h1>
+<div class="page-sub">查询注册用户，对违规账号执行封禁 / 解封</div>
+
+<div class="filter-bar" style="padding:14px 18px;">
+  <form method="get" style="display:flex;gap:10px;">
+    <input class="form-control" name="q" value="{{ kw }}" placeholder="搜索用户名 / 昵称 / 学院" style="min-width:260px;">
+    <button class="btn btn-primary" type="submit">搜索</button>
+    <a class="btn btn-outline" href="{% url 'admin_users' %}">重置</a>
+  </form>
+</div>
+
+<div class="card" style="padding:0;">
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>ID</th><th>用户</th><th>学院</th><th>手机</th><th>发布数</th><th>被举报数</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
+      <tbody>
+      {% for u in users %}
+        <tr>
+          <td>#{{ u.id }}</td>
+          <td>
+            <div style="display:flex;align-items:center;gap:9px;">
+              <span class="avatar">{{ u.nickname|first }}</span>
+              <div><b>{{ u.nickname }}</b><div style="font-size:12px;color:var(--ink-3);">@{{ u.username }}</div></div>
+            </div>
+          </td>
+          <td>{{ u.college|default:'—' }}</td>
+          <td>{{ u.phone|default:'—' }}</td>
+          <td>{{ u.item_count }}</td>
+          <td>{% if u.report_count > 0 %}<span style="color:var(--danger);font-weight:700;">{{ u.report_count }}</span>{% else %}0{% endif %}</td>
+          <td><span class="badge badge-{{ u.status }}">{% if u.status == 'active' %}正常{% else %}已封禁{% endif %}</span></td>
+          <td style="white-space:nowrap;">{{ u.date_joined|date:"m-d H:i" }}</td>
+          <td>
+            <form method="post" action="{% url 'admin_user_ban' u.id %}?q={{ kw }}"
+                  onsubmit="return confirm('{% if u.status == 'banned' %}确定解封该用户？{% else %}确定封禁该用户？封禁后其将无法登录。{% endif %}');">
+              {% csrf_token %}
+              {% if u.status == 'banned' %}
+                <button class="btn btn-success btn-sm" type="submit">解封</button>
+              {% else %}
+                <button class="btn btn-danger btn-sm" type="submit">封禁</button>
+              {% endif %}
+            </form>
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="9" style="text-align:center;color:var(--ink-3);padding:40px;">未找到匹配用户</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

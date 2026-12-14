@@ -1,0 +1,59 @@
+{% extends "admin/_layout.html" %}
+{% load app_tags %}
+{% block atitle %}举报处理{% endblock %}
+{% block content %}
+<h1>🚩 举报处理</h1>
+<div class="page-sub">审核用户举报，可选择下架违规物品、封禁违规用户，处理结果记入日志</div>
+
+<div class="filter-bar" style="padding:14px 18px;">
+  <form method="get" style="display:flex;gap:10px;align-items:center;">
+    <select name="status" class="form-control" style="min-width:150px;" onchange="this.form.submit()">
+      {% for k,v in report_status_map.items %}<option value="{{ k }}" {% if status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+    </select>
+    <a class="btn btn-outline" href="{% url 'admin_reports' %}">刷新</a>
+  </form>
+</div>
+
+{% for r in reports %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;">
+    <div style="flex:1;min-width:280px;">
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
+        <span class="badge badge-{{ r.status }}">{{ report_status_map|get_item:r.status }}</span>
+        <span class="badge badge-pending">{{ r.reason }}</span>
+        <span style="color:var(--ink-3);font-size:12px;">举报 #{{ r.id }} · {{ r.created_at|date:"Y-m-d H:i" }}</span>
+      </div>
+      <div style="font-size:15px;font-weight:700;margin-bottom:6px;">
+        被举报物品：
+        {% if r.item_id %}<a href="{% url 'item_detail' r.item_id %}" target="_blank">{{ r.item.title }}</a>
+        {% else %}<span style="color:var(--ink-3);">（物品已不存在）</span>{% endif %}
+      </div>
+      <div style="font-size:13px;color:var(--ink-2);">
+        举报人：<b>{{ r.reporter.nickname }}</b> ｜ 被举报用户：<b>{{ r.target_user.nickname|default:'—' }}</b>
+      </div>
+      {% if r.detail %}<div style="margin-top:8px;padding:10px 14px;background:#f8fafc;border-radius:8px;font-size:13px;color:var(--ink-2);">📝 {{ r.detail }}</div>{% endif %}
+      {% if r.handle_note %}<div style="margin-top:8px;font-size:12.5px;color:var(--ink-3);">处理备注：{{ r.handle_note }}（{{ r.handled_at|date:"Y-m-d H:i" }}）</div>{% endif %}
+    </div>
+
+    {% if r.status == 'pending' %}
+    <form method="post" action="{% url 'admin_report_handle' r.id %}?status={{ status }}" style="min-width:280px;flex:1;max-width:380px;">
+      {% csrf_token %}
+      <textarea class="form-control" name="note" placeholder="处理备注（选填，将记录到日志）" style="min-height:56px;margin-bottom:8px;"></textarea>
+      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:6px;cursor:pointer;">
+        <input type="checkbox" name="takedown" value="1" checked> 同时下架该物品
+      </label>
+      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px;cursor:pointer;">
+        <input type="checkbox" name="ban_user" value="1"> 同时封禁被举报用户
+      </label>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-success btn-sm" type="submit" name="action" value="resolve" style="flex:1;">✓ 核实并处理</button>
+        <button class="btn btn-outline btn-sm" type="submit" name="action" value="reject" style="flex:1;">驳回举报</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% empty %}
+<div class="card"><div class="empty"><div class="ico">🎉</div><p>当前没有「{{ report_status_map|get_item:status }}」的举报</p></div></div>
+{% endfor %}
+{% endblock %}

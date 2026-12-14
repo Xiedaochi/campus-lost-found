@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}注册 · {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="auth-wrap" style="max-width:480px;">
+  <div class="auth-card">
+    <div class="logo-row">
+      <div class="mark" style="width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#3b82f6,#2563eb);color:#fff;display:grid;place-items:center;font-size:26px;margin:0 auto 12px;">🎓</div>
+      <h1>注册新账号</h1>
+      <div class="sub">加入校园互助与闲置交易社区</div>
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>用户名 <span class="req">*</span></label>
+          <input class="form-control" name="username" required minlength="3" value="{{ form.username|default:'' }}" placeholder="登录用，至少3个字符">
+        </div>
+        <div class="form-group">
+          <label>昵称</label>
+          <input class="form-control" name="nickname" value="{{ form.nickname|default:'' }}" placeholder="展示用，默认同用户名">
+        </div>
+      </div>
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>密码 <span class="req">*</span></label>
+          <input class="form-control" type="password" name="password" required minlength="6" placeholder="至少6位">
+        </div>
+        <div class="form-group">
+          <label>确认密码 <span class="req">*</span></label>
+          <input class="form-control" type="password" name="password2" required minlength="6" placeholder="再次输入密码">
+        </div>
+      </div>
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>手机号</label>
+          <input class="form-control" name="phone" value="{{ form.phone|default:'' }}" placeholder="便于认领/交易联系">
+        </div>
+        <div class="form-group">
+          <label>学院</label>
+          <input class="form-control" name="college" value="{{ form.college|default:'' }}" placeholder="如：计算机学院">
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block" type="submit" style="padding:11px;">注 册</button>
+    </form>
+    <div class="auth-foot">已有账号？<a href="{% url 'login' %}">直接登录</a></div>
+  </div>
+</div>
+{% endblock %}

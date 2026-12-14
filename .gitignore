@@ -1,0 +1,45 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.Python
+
+# ===== 虚拟环境（可由 requirements.txt 重建，不入库）=====
+venv/
+.venv/
+env/
+
+# ===== Django 运行产物 =====
+*.log
+db.sqlite3
+test_db.sqlite3
+test_*.sqlite3
+static_collected/
+
+# 用户上传文件（保留目录，忽略内容）
+media/uploads/*
+!media/uploads/.gitkeep
+
+# ===== 环境变量与密钥 =====
+.env
+.env.*
+!.env.example
+
+# ===== IDE / 编辑器 =====
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ===== 操作系统 =====
+.DS_Store
+Thumbs.db
+
+# ===== 备份与临时文件 =====
+*.bak
+*.bak_*
+*.tmp

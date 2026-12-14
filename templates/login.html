@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}登录 · {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="logo-row">
+      <div class="mark" style="width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#3b82f6,#2563eb);color:#fff;display:grid;place-items:center;font-size:26px;margin:0 auto 12px;">🎓</div>
+      <h1>欢迎回来</h1>
+      <div class="sub">登录后发布、认领与交易</div>
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="form-group">
+        <label>用户名</label>
+        <input class="form-control" name="username" required autofocus placeholder="请输入用户名">
+      </div>
+      <div class="form-group">
+        <label>密码</label>
+        <input class="form-control" type="password" name="password" required placeholder="请输入密码">
+      </div>
+      <button class="btn btn-primary btn-block" type="submit" style="padding:11px;">登 录</button>
+    </form>
+    <div class="auth-foot">还没有账号？<a href="{% url 'register' %}">立即注册</a></div>
+    <div class="demo-accounts">
+      <b>演示账号（密码均为 123456）：</b><br>
+      👤 谢道驰 xiedaochi / xiaoming / xiaohong / agou<br>
+      🛡️ 管理员：admin / admin123456
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}发布信息 · {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="page-wrap">
+  <div class="card">
+    <h2>📝 发布信息</h2>
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="form-group">
+        <label>信息类型 <span class="req">*</span></label>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          {% for key, label in item_types.items %}
+          <label style="flex:1;min-width:180px;cursor:pointer;">
+            <input type="radio" name="type" value="{{ key }}" required style="margin-right:7px;"
+                   {% if key == 'lost' %}checked{% endif %}
+                   onchange="togglePrice(this.value)">
+            <span class="chip" style="display:inline-block;padding:8px 16px;">
+              {% if key == 'lost' %}🔍 寻物启事（我丢了）{% elif key == 'found' %}📦 招领启事（我捡到）{% else %}🛍️ 二手交易（我要卖）{% endif %}
+            </span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>标题 <span class="req">*</span></label>
+          <input class="form-control" name="title" required minlength="4" maxlength="80"
+                 value="{{ form.title|default:'' }}" placeholder="一句话概括，如：丢失白色 AirPods 耳机盒">
+        </div>
+        <div class="form-group">
+          <label>分类 <span class="req">*</span></label>
+          <select class="form-control" name="category" required>
+            <option value="">请选择分类</option>
+            {% for c in categories %}
+              <option value="{{ c }}" {% if form.category == c %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>地点</label>
+          <input class="form-control" name="location" value="{{ form.location|default:'' }}" placeholder="如：图书馆三楼 / 一食堂到教学楼路上">
+        </div>
+        <div class="form-group">
+          <label>相关时间</label>
+          <input class="form-control" name="event_time" value="{{ form.event_time|default:'' }}" placeholder="如：2026-12-13 15:20">
+        </div>
+      </div>
+
+      <div class="form-group" id="priceGroup">
+        <label id="priceLabel">悬赏金额（选填，0 表示无偿）</label>
+        <input class="form-control" type="number" name="price" id="priceInput" min="0" step="0.01" value="{{ form.price|default:'0' }}" style="max-width:220px;">
+        <div class="form-hint" id="priceHint">寻物可填写悬赏金以提高找回概率；招领通常为无偿</div>
+      </div>
+
+      <div class="form-group">
+        <label>详细描述 <span class="req">*</span></label>
+        <textarea class="form-control" name="description" required minlength="10"
+          placeholder="请尽量详细：物品颜色、品牌、特征、丢失/捡到经过、物品内有什么等。描述越具体，越容易被正确认领或卖出。">{{ form.description|default:'' }}</textarea>
+      </div>
+
+      <div class="form-group">
+        <label>物品图片（选填，支持 png/jpg/gif/webp，≤8MB）</label>
+        <input class="form-control" type="file" name="image" accept="image/*">
+      </div>
+
+      <div style="display:flex;gap:12px;margin-top:20px;">
+        <button class="btn btn-primary" type="submit" style="padding:11px 34px;">立即发布</button>
+        <a class="btn btn-outline" href="{% url 'index' %}">取消</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function togglePrice(type) {
+  const label = document.getElementById('priceLabel');
+  const hint = document.getElementById('priceHint');
+  const input = document.getElementById('priceInput');
+  if (type === 'sale') {
+    label.textContent = '售价（元）';
+    hint.textContent = '二手商品的出售价格，可在详情页与买家沟通';
+    if (input.value === '0') input.value = '';
+    input.placeholder = '请输入售价';
+  } else {
+    label.textContent = '悬赏金额（选填，0 表示无偿）';
+    hint.textContent = '寻物可填写悬赏金以提高找回概率；招领通常为无偿';
+    input.value = '0';
+    input.placeholder = '';
+  }
+}
+</script>
+{% endblock %}

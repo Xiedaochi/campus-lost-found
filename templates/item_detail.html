@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% load app_tags %}
+{% block title %}{{ item.title }} · {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-top:22px;">
+  <div style="margin-bottom:14px;font-size:13px;color:var(--ink-3);">
+    <a href="{% url 'index' %}">首页</a> /
+    <a href="{% url 'item_list' %}?type={{ item.type }}">{{ item.get_type_display }}</a> /
+    <span style="color:var(--ink-2)">详情</span>
+  </div>
+
+  <div class="detail-layout">
+    <div>
+      <div class="card" style="padding:0;overflow:hidden;">
+        <div class="detail-gallery">
+          {% if item.image %}<img src="{{ item.image.url }}" alt="{{ item.title }}">
+          {% else %}{% if item.type == 'lost' %}🔍{% elif item.type == 'found' %}📦{% else %}🛍️{% endif %}{% endif %}
+        </div>
+        <div style="padding:22px 24px;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            {% if item.type == 'lost' %}<span class="badge badge-lost">寻物启事</span>
+            {% elif item.type == 'found' %}<span class="badge badge-found">招领启事</span>
+            {% else %}<span class="badge badge-sale">二手交易</span>{% endif %}
+            {% if item.status == 'open' %}{% if item.type == 'lost' %}<span class="badge badge-open">寻找中</span>{% elif item.type == 'found' %}<span class="badge badge-open">待认领</span>{% else %}<span class="badge badge-open">在售</span>{% endif %}{% elif item.status == 'on_sale' %}<span class="badge badge-open">在售</span>{% elif item.status == 'claimed' %}<span class="badge badge-claimed">已认领/找回</span>{% elif item.status == 'sold' %}<span class="badge badge-sold">已售出</span>{% elif item.status == 'removed' %}<span class="badge badge-removed">已下架</span>{% endif %}
+            <span class="badge" style="background:#f1f5f9;color:#475569;">{{ item.category }}</span>
+          </div>
+          <h1 class="detail-title">{{ item.title }}</h1>
+          {% if item.type == 'sale' %}
+            <div class="detail-price"><small>¥</small>{{ item.price|floatformat:2 }}</div>
+          {% elif item.price > 0 %}
+            <div class="detail-price free">悬赏金 ¥{{ item.price|floatformat:0 }}</div>
+          {% else %}
+            <div class="detail-price free">无偿互助</div>
+          {% endif %}
+
+          <ul class="info-list" style="margin:14px 0;">
+            <li><span class="k">发布地点</span><span class="v">📍 {{ item.location|default:'未填写' }}</span></li>
+            <li><span class="k">相关时间</span><span class="v">🕒 {{ item.event_time|default:'未填写' }}</span></li>
+            <li><span class="k">发布时间</span><span class="v">{{ item.created_at|date:"Y-m-d H:i" }}</span></li>
+            <li><span class="k">浏览次数</span><span class="v">👁 {{ item.view_count }} 次</span></li>
+          </ul>
+
+          <h3>详细描述</h3>
+          <div class="desc-box">{{ item.description }}</div>
+        </div>
+      </div>
+
+      {% if item.type != 'sale' and claims %}
+      <div class="card">
+        <h3 style="margin-top:0;">认领申请记录（{{ claims|length }}）</h3>
+        <ul class="timeline">
+          {% for c in claims %}
+          <li class="{% if c.status == 'completed' or c.status == 'approved' %}done{% endif %}">
+            <div class="t-time">{{ c.created_at|date:"Y-m-d H:i" }} · {{ c.applicant.nickname }}</div>
+            <div class="t-text">
+              申请认领，凭证：{{ c.proof }}
+              <span class="badge badge-{{ c.status }}" style="margin-left:6px;">{{ claim_status_map|get_item:c.status }}</span>
+            </div>
+            {% if c.review_note %}<div class="t-text" style="color:var(--ink-3);">审核备注：{{ c.review_note }}</div>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="owner-box">
+          <span class="avatar">{{ item.owner.nickname|first }}</span>
+          <div>
+            <div class="name">{{ item.owner.nickname }}
+              {% if item.owner.status == 'banned' %}<span class="badge badge-banned">已封禁</span>{% endif %}
+            </div>
+            <div class="college">{{ item.owner.college|default:'未填写学院' }}</div>
+          </div>
+        </div>
+
+        <div class="action-stack">
+          {% if not user.is_authenticated %}
+            <a class="btn btn-primary btn-block" href="{% url 'login' %}?next={{ request.path }}">登录后操作</a>
+          {% elif user.id == item.owner_id %}
+            <div style="background:var(--primary-light);color:#1e40af;padding:10px 14px;border-radius:9px;font-size:13px;text-align:center;">
+              这是你发布的信息
+            </div>
+            {% if item.status == 'open' or item.status == 'on_sale' %}
+            <form method="post" action="{% url 'item_remove' item.id %}"
+                  onsubmit="return confirm('确定下架该信息吗？下架后将不再展示。');">
+              {% csrf_token %}
+              <button class="btn btn-outline btn-block" type="submit">下架该信息</button>
+            </form>
+            {% endif %}
+          {% else %}
+            {% if item.type == 'lost' or item.type == 'found' %}
+              {% if item.status == 'open' %}
+                {% if my_claim and my_claim.status == 'pending' or my_claim.status == 'approved' %}
+                  <div style="background:var(--warn-light);color:#92400e;padding:12px;border-radius:9px;font-size:13px;text-align:center;">
+                    你已提交认领申请，当前状态：<b>{{ claim_status_map|get_item:my_claim.status }}</b>
+                  </div>
+                {% elif my_claim and my_claim.status == 'rejected' %}
+                  <div style="background:var(--danger-light);color:#991b1b;padding:12px;border-radius:9px;font-size:13px;">
+                    上次申请被驳回：{{ my_claim.review_note }}，可补充凭证重新提交。
+                  </div>
+                  <button class="btn btn-primary btn-block" onclick="document.getElementById('claimForm').style.display='block'">重新提交认领</button>
+                {% else %}
+                  <button class="btn btn-primary btn-block" onclick="document.getElementById('claimForm').style.display='block'">
+                    {% if item.type == 'found' %}我要认领{% else %}我捡到了，联系失主{% endif %}
+                  </button>
+                {% endif %}
+
+                <form id="claimForm" method="post" action="{% url 'claim_apply' item.id %}"
+                      style="display:none;" class="inline-panel">
+                  {% csrf_token %}
+                  <div class="form-group">
+                    <label>联系方式 <span class="req">*</span></label>
+                    <input class="form-control" name="contact" required placeholder="手机号 / 微信号">
+                  </div>
+                  <div class="form-group">
+                    <label>认领凭证（物品特征）<span class="req">*</span></label>
+                    <textarea class="form-control" name="proof" required minlength="5"
+                      placeholder="请描述只有真正失主才知道的细节，如物品内有什么、划痕、刻字、照片等"></textarea>
+                    <div class="form-hint">凭证将由发布者审核，用于防止冒领</div>
+                  </div>
+                  <div class="form-group">
+                    <label>留言（选填）</label>
+                    <textarea class="form-control" name="message" placeholder="补充说明，如交接时间地点建议"></textarea>
+                  </div>
+                  <button class="btn btn-primary btn-block" type="submit">提交认领申请</button>
+                </form>
+              {% else %}
+                <div style="background:#f1f5f9;color:#475569;padding:12px;border-radius:9px;font-size:13px;text-align:center;">
+                  该信息已{% if item.status == 'claimed' %}认领完成{% else %}下架{% endif %}，不再接受申请
+                </div>
+              {% endif %}
+
+            {% elif item.type == 'sale' %}
+              {% if item.status == 'on_sale' %}
+                {% if my_order and my_order.status == 'pending' or my_order.status == 'paid' %}
+                  <div style="background:var(--warn-light);color:#92400e;padding:12px;border-radius:9px;font-size:13px;text-align:center;">
+                    你已有进行中的订单：<b>{{ order_status_map|get_item:my_order.status }}</b>
+                  </div>
+                  <a class="btn btn-outline btn-block" href="{% url 'me' %}?tab=orders">查看我的订单</a>
+                {% else %}
+                  <button class="btn btn-primary btn-block" onclick="document.getElementById('orderForm').style.display='block'">立即下单</button>
+                  <form id="orderForm" method="post" action="{% url 'order_create' item.id %}"
+                        style="display:none;" class="inline-panel">
+                    {% csrf_token %}
+                    <div class="form-group">
+                      <label>联系方式 <span class="req">*</span></label>
+                      <input class="form-control" name="contact" required placeholder="手机号 / 微信号">
+                    </div>
+                    <div class="form-group">
+                      <label>留言（选填）</label>
+                      <textarea class="form-control" name="remark" placeholder="期望交易时间、地点，如：今晚七点宿舍楼下"></textarea>
+                    </div>
+                    <button class="btn btn-primary btn-block" type="submit">确认下单（¥{{ item.price|floatformat:0 }}）</button>
+                  </form>
+                {% endif %}
+              {% else %}
+                <div style="background:#f1f5f9;color:#475569;padding:12px;border-radius:9px;font-size:13px;text-align:center;">
+                  该商品{% if item.status == 'sold' %}已售出{% else %}已下架{% endif %}
+                </div>
+              {% endif %}
+            {% endif %}
+
+            <button class="btn btn-outline btn-block" style="color:var(--danger);border-color:#fecaca;"
+                    onclick="document.getElementById('reportForm').style.display='block'">🚩 举报该信息</button>
+            <form id="reportForm" method="post" action="{% url 'report_create' item.id %}"
+                  style="display:none;" class="inline-panel">
+              {% csrf_token %}
+              <div class="form-group">
+                <label>举报原因 <span class="req">*</span></label>
+                <select class="form-control" name="reason" required>
+                  <option value="">请选择</option>
+                  {% for r in report_reasons %}<option>{{ r }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="form-group">
+                <label>详细说明</label>
+                <textarea class="form-control" name="detail" placeholder="请描述具体问题，便于管理员核实"></textarea>
+              </div>
+              <button class="btn btn-danger btn-block" type="submit">提交举报</button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="card" style="background:#f8fafc;">
+        <h3 style="margin-top:0;">🛡️ 安全提示</h3>
+        <ul style="padding-left:18px;color:var(--ink-2);font-size:12.5px;line-height:2;">
+          <li>认领请核对物品特征，勿提前转账</li>
+          <li>二手交易建议在校园公共场所当面验货</li>
+          <li>遇到可疑信息可立即举报，平台将审核处置</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

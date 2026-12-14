@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% load app_tags %}
+{% block title %}信息检索 · {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-top:24px;">
+  <div class="filter-bar">
+    <form method="get" action="{% url 'item_list' %}">
+      <div class="filter-row">
+        <label>类型：</label>
+        {% with t=filters.type %}
+        <a class="chip {% if not t %}active{% endif %}" href="{% url 'item_list' %}">全部</a>
+        {% for key, label in item_types.items %}
+          <a class="chip {% if t == key %}active{% endif %}" href="{% url 'item_list' %}?type={{ key }}">{{ label }}</a>
+        {% endfor %}
+        {% endwith %}
+      </div>
+      <div class="filter-row">
+        <label>分类：</label>
+        <select name="category" class="form-control" style="min-width:140px;">
+          <option value="">全部分类</option>
+          {% for c in categories %}
+            <option value="{{ c }}" {% if filters.category == c %}selected{% endif %}>{{ c }}</option>
+          {% endfor %}
+        </select>
+        <input type="text" name="q" class="form-control" placeholder="关键词（标题/描述）" value="{{ filters.q|default:'' }}" style="min-width:200px;">
+        <input type="text" name="location" class="form-control" placeholder="地点，如：图书馆" value="{{ filters.location|default:'' }}">
+        <button class="btn btn-primary" type="submit">筛选</button>
+        <a class="btn btn-outline" href="{% url 'item_list' %}">重置</a>
+      </div>
+      <div class="filter-row">
+        <label>价格：</label>
+        <input type="number" name="price_min" class="form-control" placeholder="最低 ¥" value="{{ filters.price_min|default:'' }}" min="0" style="min-width:100px;">
+        <span style="color:var(--ink-3)">—</span>
+        <input type="number" name="price_max" class="form-control" placeholder="最高 ¥" value="{{ filters.price_max|default:'' }}" min="0" style="min-width:100px;">
+        <label style="margin-left:10px;">时间：</label>
+        <input type="date" name="date_from" class="form-control" value="{{ filters.date_from|default:'' }}">
+        <span style="color:var(--ink-3)">至</span>
+        <input type="date" name="date_to" class="form-control" value="{{ filters.date_to|default:'' }}">
+        <label style="margin-left:10px;">排序：</label>
+        <select name="sort" class="form-control" style="min-width:120px;">
+          <option value="new" {% if filters.sort|default:'new' == 'new' %}selected{% endif %}>最新发布</option>
+          <option value="hot" {% if filters.sort == 'hot' %}selected{% endif %}>最多浏览</option>
+          <option value="price_asc" {% if filters.sort == 'price_asc' %}selected{% endif %}>价格从低到高</option>
+          <option value="price_desc" {% if filters.sort == 'price_desc' %}selected{% endif %}>价格从高到低</option>
+        </select>
+      </div>
+    </form>
+  </div>
+
+  <div class="section-head" style="margin-bottom:14px;">
+    <h2 style="font-size:16px;">共找到 <span style="color:var(--primary)">{{ items|length }}</span> 条信息</h2>
+  </div>
+
+  {% if items %}
+    <div class="item-grid">
+      {% for it in items %}{% item_card it %}{% endfor %}
+    </div>
+  {% else %}
+    {% empty_state '🔍' '没有符合条件的信息，换个筛选条件试试，或发布一条新信息' '去发布' '/publish/' %}
+  {% endif %}
+</div>
+{% endblock %}

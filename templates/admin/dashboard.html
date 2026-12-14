@@ -1,0 +1,107 @@
+{% extends "admin/_layout.html" %}
+{% block atitle %}数据看板{% endblock %}
+{% block content %}
+<h1>📊 数据看板</h1>
+<div class="page-sub">平台运营核心指标与待办事项，数据实时统计自数据库</div>
+
+<div class="stat-grid">
+  <div class="stat-card"><div class="lbl">📦 信息总数</div><div class="num blue">{{ cards.items_total }}</div></div>
+  <div class="stat-card"><div class="lbl">🟢 在架/寻找中</div><div class="num green">{{ cards.items_open }}</div></div>
+  <div class="stat-card"><div class="lbl">📝 待审核认领</div><div class="num orange">{{ cards.claims_pending }}</div></div>
+  <div class="stat-card"><div class="lbl">🚩 待处理举报</div><div class="num red">{{ cards.reports_pending }}</div></div>
+  <div class="stat-card"><div class="lbl">✅ 成功认领</div><div class="num green">{{ cards.claims_done }}</div></div>
+  <div class="stat-card"><div class="lbl">🛍️ 完成交易</div><div class="num blue">{{ cards.orders_done }}</div></div>
+  <div class="stat-card"><div class="lbl">👥 注册用户</div><div class="num blue">{{ cards.users }}</div></div>
+  <div class="stat-card"><div class="lbl">⛔ 封禁用户</div><div class="num red">{{ cards.banned }}</div></div>
+</div>
+
+<div class="two-col">
+  <div class="chart-card">
+    <h3>近 7 天信息发布趋势</h3>
+    <div class="bar-chart">
+      {% for row in trend %}
+      <div class="bar-col">
+        <div class="bar" style="height:{{ row.height }}%;">
+          {% if row.count > 0 %}<span class="val">{{ row.count }}</span>{% endif %}
+        </div>
+        <span class="day">{{ row.day }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="chart-card">
+    <h3>信息类型分布</h3>
+    <div class="donut-row">
+      <div class="donut" style="background: conic-gradient({{ donut_gradient }});">
+        <div class="center"><b>{{ type_total }}</b><span>信息总量</span></div>
+      </div>
+      <ul class="legend">
+        {% for s in type_segments %}
+        <li><span class="dot" style="background:{{ s.color }};"></span>{{ s.label }}<span class="val">{{ s.count }} 条 · {{ s.pct|floatformat:0 }}%</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div style="margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);font-size:13px;color:var(--ink-2);">
+      🎯 认领成功率（已完成 / 已审结）：
+      <b style="color:var(--success);font-size:16px;">{{ claim_rate }}%</b>
+      <span style="color:var(--ink-3);">（{{ cards.claims_done }}/{{ claim_total }}）</span>
+    </div>
+  </div>
+</div>
+
+<div class="two-col">
+  <div class="chart-card">
+    <h3>📝 待审核认领（{{ pending_claims|length }}）</h3>
+    {% if pending_claims %}
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>物品</th><th>申请人</th><th>凭证</th><th>时间</th></tr></thead>
+        <tbody>
+        {% for c in pending_claims %}
+          <tr>
+            <td class="cell-title"><a href="{% url 'item_detail' c.item_id %}">{{ c.item.title }}</a></td>
+            <td>{{ c.applicant.nickname }}</td>
+            <td style="max-width:180px;">{{ c.proof }}</td>
+            <td style="white-space:nowrap;">{{ c.created_at|date:"m-d H:i" }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <a class="btn btn-outline btn-sm" style="margin-top:12px;" href="{% url 'admin_claims' %}?status=pending">前往认领监管 →</a>
+    {% else %}<div class="empty" style="padding:24px;">暂无待审核认领 🎉</div>{% endif %}
+  </div>
+
+  <div class="chart-card">
+    <h3>🚩 待处理举报（{{ pending_reports|length }}）</h3>
+    {% if pending_reports %}
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>被举报物品</th><th>举报人</th><th>原因</th><th>时间</th></tr></thead>
+        <tbody>
+        {% for r in pending_reports %}
+          <tr>
+            <td class="cell-title">{{ r.item.title|default:'（物品已删除）' }}</td>
+            <td>{{ r.reporter.nickname }}</td>
+            <td><span class="badge badge-pending">{{ r.reason }}</span></td>
+            <td style="white-space:nowrap;">{{ r.created_at|date:"m-d H:i" }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <a class="btn btn-outline btn-sm" style="margin-top:12px;" href="{% url 'admin_reports' %}?status=pending">前往举报处理 →</a>
+    {% else %}<div class="empty" style="padding:24px;">暂无待处理举报 🎉</div>{% endif %}
+  </div>
+</div>
+
+<div class="chart-card">
+  <h3>分类分布</h3>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;">
+    {% for r in cat_rows %}
+      <span class="chip" style="cursor:default;">{{ r.category }} · {{ r.c }} 条</span>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
