@@ -22,6 +22,7 @@
   <div class="tabs">
     <a href="{% url 'me' %}?tab=items" class="{% if tab == 'items' %}active{% endif %}">我发布的（{{ my_items|length }}）</a>
     <a href="{% url 'me' %}?tab=claims" class="{% if tab == 'claims' %}active{% endif %}">我的认领（{{ my_claims|length }}）</a>
+    <a href="{% url 'me' %}?tab=received" class="{% if tab == 'received' %}active{% endif %}">收到的认领（{{ received_claims|length }}）</a>
     <a href="{% url 'me' %}?tab=orders" class="{% if tab == 'orders' %}active{% endif %}">我的订单（{{ my_orders|length }}）</a>
   </div>
 
@@ -83,6 +84,51 @@
       </div>
       {% else %}
         {% empty_state '📦' '你还没有提交过认领申请' '去看看招领/寻物' '/items/?type=found' %}
+      {% endif %}
+    </div>
+
+  {% elif tab == 'received' %}
+    <div class="card" style="padding:0;">
+      {% if received_claims %}
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>物品</th><th>申请人</th><th>联系方式</th><th>认领凭证</th><th>状态</th><th>审核备注</th><th>时间</th><th>审核操作</th></tr></thead>
+          <tbody>
+          {% for c in received_claims %}
+            <tr>
+              <td class="cell-title"><a href="{% url 'item_detail' c.item_id %}">{{ c.item.title }}</a></td>
+              <td>{{ c.applicant.nickname }}</td>
+              <td>{{ c.contact }}</td>
+              <td style="max-width:200px;">{{ c.proof }}</td>
+              <td><span class="badge badge-{{ c.status }}">{{ claim_status_map|get_item:c.status }}</span></td>
+              <td style="max-width:150px;color:var(--ink-3);">{{ c.review_note|default:'—' }}</td>
+              <td style="white-space:nowrap;">{{ c.created_at|date:"m-d H:i" }}</td>
+              <td class="table-actions" style="min-width:230px;">
+                {% if c.status == 'pending' %}
+                <form method="post" action="{% url 'claim_review' c.id %}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                  {% csrf_token %}
+                  <input class="form-control" name="note" placeholder="备注（选填）" style="width:130px;padding:6px 8px;font-size:12px;">
+                  <button class="btn btn-success btn-sm" name="action" value="approve" type="submit">通过</button>
+                  <button class="btn btn-outline btn-sm" name="action" value="reject" type="submit" style="color:var(--danger);border-color:#fecaca;"
+                          onclick="return confirm('确定驳回该申请？');">驳回</button>
+                </form>
+                {% elif c.status == 'approved' %}
+                <form method="post" action="{% url 'claim_complete' c.id %}">
+                  {% csrf_token %}
+                  <button class="btn btn-success btn-sm" type="submit"
+                          onclick="return confirm('确认已线下交接完成？');">确认完成</button>
+                </form>
+                {% else %}
+                <span style="color:var(--ink-3);font-size:12px;">已处理</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        {% empty_state '📥' '还没有收到认领申请' '去发布一条招领/寻物信息' '/publish/' %}
       {% endif %}
     </div>
 

@@ -57,7 +57,27 @@
               申请认领，凭证：{{ c.proof }}
               <span class="badge badge-{{ c.status }}" style="margin-left:6px;">{{ claim_status_map|get_item:c.status }}</span>
             </div>
+            {% if c.contact %}<div class="t-text" style="color:var(--ink-3);">联系方式：{{ c.contact }}</div>{% endif %}
+            {% if c.message %}<div class="t-text" style="color:var(--ink-3);">留言：{{ c.message }}</div>{% endif %}
             {% if c.review_note %}<div class="t-text" style="color:var(--ink-3);">审核备注：{{ c.review_note }}</div>{% endif %}
+
+            {% if user.is_authenticated and user.id == item.owner_id or user.is_admin %}
+              {% if c.status == 'pending' %}
+              <form method="post" action="{% url 'claim_review' c.id %}" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                {% csrf_token %}
+                <input class="form-control" name="note" placeholder="审核备注（选填，如核对要点）" style="flex:1;min-width:200px;padding:7px 10px;font-size:13px;">
+                <button class="btn btn-success btn-sm" name="action" value="approve" type="submit">✓ 通过</button>
+                <button class="btn btn-outline btn-sm" name="action" value="reject" type="submit" style="color:var(--danger);border-color:#fecaca;"
+                        onclick="return confirm('确定驳回该认领申请？');">✕ 驳回</button>
+              </form>
+              {% elif c.status == 'approved' %}
+              <form method="post" action="{% url 'claim_complete' c.id %}" style="margin-top:8px;">
+                {% csrf_token %}
+                <button class="btn btn-success btn-sm" type="submit"
+                        onclick="return confirm('确认已与对方线下交接完成？确认后物品将标记为已认领。');">🤝 确认交接完成</button>
+              </form>
+              {% endif %}
+            {% endif %}
           </li>
           {% endfor %}
         </ul>
