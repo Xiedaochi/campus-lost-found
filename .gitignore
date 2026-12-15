@@ -44,3 +44,9 @@ Thumbs.db
 *.bak
 *.bak_*
 *.tmp
+
+# ===== 覆盖率报告（coverage.py，附录B-6）=====
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml

@@ -1,0 +1,4 @@
+# 开发 / 测试额外依赖（运行时依赖见 requirements.txt）
+# 安装：python -m pip install -r requirements-dev.txt
+-r requirements.txt
+coverage==7.10.7        # 测试覆盖率报告（scripts/coverage.ps1）

@@ -1,0 +1,20 @@
+# coverage.py 配置：只统计业务应用 app01，排除迁移、测试与应用配置
+[run]
+source = app01
+branch = False
+omit =
+    */migrations/*
+    app01/tests.py
+    app01/apps.py
+
+[report]
+show_missing = True
+skip_covered = False
+precision = 1
+exclude_lines =
+    pragma: no cover
+    raise NotImplementedError
+    if __name__ == .__main__.:
+
+[html]
+directory = htmlcov
