@@ -36,7 +36,7 @@
     </div>
 
     {% if r.status == 'pending' %}
-    <form method="post" action="{% url 'admin_report_handle' r.id %}?status={{ status }}" style="min-width:280px;flex:1;max-width:380px;">
+    <form method="post" action="{% url 'admin_report_handle' r.id %}?status={{ status }}&page={{ reports.number }}" style="min-width:280px;flex:1;max-width:380px;">
       {% csrf_token %}
       <textarea class="form-control" name="note" placeholder="处理备注（选填，将记录到日志）" style="min-height:56px;margin-bottom:8px;"></textarea>
       <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:6px;cursor:pointer;">
@@ -56,4 +56,5 @@
 {% empty %}
 <div class="card"><div class="empty"><div class="ico">🎉</div><p>当前没有「{{ report_status_map|get_item:status }}」的举报</p></div></div>
 {% endfor %}
+{% pagination reports %}
 {% endblock %}

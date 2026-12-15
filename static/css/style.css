@@ -74,6 +74,28 @@ img { max-width: 100%; display: block; }
 .btn-block { width: 100%; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 
+/* ---------- 分页导航（附录B-2） ---------- */
+.pagination {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; margin: 18px 4px 6px;
+}
+.pagination .page-info { color: var(--ink-3); font-size: 13px; }
+.pagination .page-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.page-btn {
+  min-width: 34px; height: 34px; padding: 0 10px; display: inline-flex;
+  align-items: center; justify-content: center; border-radius: 8px;
+  border: 1px solid var(--line); background: #fff; color: var(--ink-2);
+  font-size: 13px; font-weight: 600; transition: .15s;
+}
+a.page-btn:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+.page-btn.is-active { background: var(--primary); border-color: var(--primary); color: #fff; cursor: default; }
+.page-btn.is-disabled { color: var(--ink-3); background: #f9fafb; cursor: not-allowed; opacity: .7; }
+.page-ellipsis { color: var(--ink-3); padding: 0 2px; }
+@media (max-width: 640px) {
+  .pagination { flex-direction: column; align-items: stretch; }
+  .pagination .page-links { justify-content: center; }
+}
+
 /* ---------- 提示条 ---------- */
 .flash-wrap { max-width: 1180px; margin: 14px auto 0; padding: 0 20px; }
 .flash {

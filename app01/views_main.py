@@ -6,6 +6,7 @@
   上传图片类型/大小/内容校验、下架物品对非相关人不可见；
 - 阶段5 状态机一致性：认领通过时联动驳回同物品其他申请、完成时防重复闭环、
   订单“完成”仅允许在已进入履约(PAID)状态后操作；
+- 附录B-2：列表与个人中心接入 Paginator 分页，翻页保留筛选参数；
 - 阶段6 测试与验收：所有分支均可被 scripts/smoke.py 与 app01/tests.py 覆盖。
 """
 from django.contrib import messages
@@ -19,7 +20,8 @@ from django.views.decorators.http import require_POST
 from .models import (CATEGORIES, Claim, ClaimStatus, Item, ItemStatus,
                      ItemType, Order, OrderStatus, Report, ReportStatus,
                      REPORT_REASONS, User)
-from .utils import (admin_required, login_required, safe_redirect,
+from .utils import (FRONT_PAGE_SIZE, ME_PAGE_SIZE, admin_required,
+                   login_required, paginate_queryset, safe_redirect,
                    validate_image_upload, write_log)
 
 
@@ -96,7 +98,9 @@ def item_list(request):
     else:
         qs = qs.order_by("-created_at")
 
-    return render(request, "items.html", {"items": qs, "filters": g})
+    # 分页：每页 FRONT_PAGE_SIZE 条，非法/越界页码由 get_page 自动兜底
+    page_obj = paginate_queryset(request, qs, FRONT_PAGE_SIZE, "page")
+    return render(request, "items.html", {"items": page_obj, "filters": g})
 
 
 # ---------------------------------------------------------------------------
@@ -410,15 +414,27 @@ def me(request):
     tab = request.GET.get("tab", "items")
     if tab not in ("items", "claims", "received", "orders"):
         tab = "items"
-    my_items = Item.objects.filter(owner=request.user).order_by("-created_at")
-    my_claims = Claim.objects.filter(applicant=request.user).select_related(
-        "item", "item__owner").order_by("-created_at")
+
+    # 四个标签各自使用独立分页参数（page_items / page_claims / ...），
+    # 避免同一页面多个列表共用 page 时互相干扰；翻页链接保留 tab 等其余参数。
+    my_items = paginate_queryset(
+        request, Item.objects.filter(owner=request.user).order_by("-created_at"),
+        ME_PAGE_SIZE, "page_items")
+    my_claims = paginate_queryset(
+        request, Claim.objects.filter(applicant=request.user).select_related(
+            "item", "item__owner").order_by("-created_at"),
+        ME_PAGE_SIZE, "page_claims")
     # 我发布的物品收到的认领申请（发布者审核入口）
-    received_claims = Claim.objects.filter(item__owner=request.user).select_related(
-        "item", "applicant").order_by("-created_at")
-    my_orders = Order.objects.filter(
-        Q(buyer=request.user) | Q(seller=request.user)
-    ).select_related("item", "buyer", "seller").order_by("-created_at")
+    received_claims = paginate_queryset(
+        request, Claim.objects.filter(item__owner=request.user).select_related(
+            "item", "applicant").order_by("-created_at"),
+        ME_PAGE_SIZE, "page_received")
+    my_orders = paginate_queryset(
+        request, Order.objects.filter(
+            Q(buyer=request.user) | Q(seller=request.user)
+        ).select_related("item", "buyer", "seller").order_by("-created_at"),
+        ME_PAGE_SIZE, "page_orders")
+
     return render(request, "me.html", {
         "tab": tab, "my_items": my_items, "my_claims": my_claims,
         "received_claims": received_claims, "my_orders": my_orders})

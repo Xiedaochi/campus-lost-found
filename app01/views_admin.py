@@ -6,7 +6,8 @@
 - 封禁同时置 is_active=False（Django 认证层与自定义 status 双重生效），
   解封恢复；登录视图对“密码正确但被封禁”给出明确提示；
 - 列表筛选参数走白名单，回跳用 urlencode，避免参数注入；
-- 所有后台写操作写 OperationLog 审计日志。
+- 所有后台写操作写 OperationLog 审计日志；
+- 附录B-2：六个管理列表统一 Paginator 分页，处理/封禁后回跳保留筛选与页码。
 """
 from urllib.parse import urlencode
 
@@ -19,7 +20,8 @@ from django.views.decorators.http import require_POST
 from .models import (Claim, ClaimStatus, Item, ItemStatus, ItemType, Order,
                      OrderStatus, OperationLog, Report, ReportStatus, User,
                      UserStatus)
-from .utils import admin_required, safe_redirect, write_log
+from .utils import (ADMIN_PAGE_SIZE, LOG_PAGE_SIZE, admin_required,
+                   paginate_queryset, safe_redirect, write_log)
 
 
 @admin_required
@@ -51,8 +53,9 @@ def admin_items(request):
     if kw:
         qs = qs.filter(Q(title__icontains=kw) | Q(description__icontains=kw)
                        | Q(owner__username__icontains=kw))
+    page_obj = paginate_queryset(request, qs, ADMIN_PAGE_SIZE, "page")
     return render(request, "admin/items.html",
-                 {"items": qs[:200], "typ": typ, "status": status, "kw": kw,
+                 {"items": page_obj, "typ": typ, "status": status, "kw": kw,
                   "status_choices": ItemStatus.choices})
 
 
@@ -75,8 +78,9 @@ def admin_claims(request):
     qs = Claim.objects.select_related("item", "applicant", "item__owner").order_by("-created_at")
     if status in ClaimStatus.values:
         qs = qs.filter(status=status)
+    page_obj = paginate_queryset(request, qs, ADMIN_PAGE_SIZE, "page")
     return render(request, "admin/claims.html",
-                 {"claims": qs[:200], "status": status})
+                 {"claims": page_obj, "status": status})
 
 
 @admin_required
@@ -85,8 +89,9 @@ def admin_orders(request):
     qs = Order.objects.select_related("item", "buyer", "seller").order_by("-created_at")
     if status in OrderStatus.values:
         qs = qs.filter(status=status)
+    page_obj = paginate_queryset(request, qs, ADMIN_PAGE_SIZE, "page")
     return render(request, "admin/orders.html",
-                 {"orders": qs[:200], "status": status})
+                 {"orders": page_obj, "status": status})
 
 
 @admin_required
@@ -98,8 +103,9 @@ def admin_reports(request):
         .order_by("-created_at")
     if status:
         qs = qs.filter(status=status)
+    page_obj = paginate_queryset(request, qs, ADMIN_PAGE_SIZE, "page")
     return render(request, "admin/reports.html",
-                 {"reports": qs[:200], "status": status})
+                 {"reports": page_obj, "status": status})
 
 
 @admin_required
@@ -107,10 +113,11 @@ def admin_reports(request):
 def report_handle(request, report_id):
     report = get_object_or_404(Report, pk=report_id)
     action = request.POST.get("action", "")
-    # 回跳状态白名单，避免把任意参数拼进 URL
+    # 回跳状态白名单，避免把任意参数拼进 URL；页码仅接受纯数字
     back_status = request.GET.get("status", "pending")
     if back_status not in ReportStatus.values:
         back_status = "pending"
+    back_page = request.GET.get("page", "").strip()
 
     if action == "resolve":
         report.status = ReportStatus.RESOLVED
@@ -150,7 +157,10 @@ def report_handle(request, report_id):
     else:
         messages.error(request, "无效操作")
 
-    return redirect(f"/admin/reports/?{urlencode({'status': back_status})}")
+    params = {"status": back_status}
+    if back_page.isdigit():
+        params["page"] = back_page
+    return redirect(f"/admin/reports/?{urlencode(params)}")
 
 
 @admin_required
@@ -164,8 +174,10 @@ def admin_users(request):
     if kw:
         qs = qs.filter(Q(username__icontains=kw) | Q(nickname__icontains=kw)
                        | Q(college__icontains=kw))
+    page_obj = paginate_queryset(request, qs.order_by("-date_joined"),
+                                 ADMIN_PAGE_SIZE, "page")
     return render(request, "admin/users.html",
-                 {"users": qs.order_by("-date_joined")[:200], "kw": kw})
+                 {"users": page_obj, "kw": kw})
 
 
 @admin_required
@@ -173,6 +185,7 @@ def admin_users(request):
 def user_ban(request, user_id):
     target = get_object_or_404(User, pk=user_id, role="user")
     q = request.GET.get("q", "").strip()
+    page = request.GET.get("page", "").strip()
     if target.status == UserStatus.BANNED:
         target.status = UserStatus.ACTIVE
         target.is_active = True
@@ -186,8 +199,11 @@ def user_ban(request, user_id):
     target.save(update_fields=["status", "is_active"])
     write_log(request, request.user, log_action, "user", target.id, msg)
     messages.success(request, msg)
-    # q 经 urlencode 编码，避免特殊字符破坏回跳地址
-    return redirect(f"/admin/users/?{urlencode({'q': q})}")
+    # q 经 urlencode 编码，避免特殊字符破坏回跳地址；page 仅保留纯数字页码
+    params = {"q": q}
+    if page.isdigit():
+        params["page"] = page
+    return redirect(f"/admin/users/?{urlencode(params)}")
 
 
 @admin_required
@@ -196,5 +212,6 @@ def admin_logs(request):
     action = request.GET.get("action", "").strip()
     if action:
         qs = qs.filter(action__icontains=action)
+    page_obj = paginate_queryset(request, qs, LOG_PAGE_SIZE, "page")
     return render(request, "admin/logs.html",
-                 {"logs": qs[:300], "action": action})
+                 {"logs": page_obj, "action": action})

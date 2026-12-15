@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""通用工具：操作日志、权限装饰器、安全跳转、上传校验。
+"""通用工具：操作日志、权限装饰器、安全跳转、上传校验、列表分页。
 
 对应《AI Agent 软件工程实战》六阶段要求：
-- 阶段3 架构与工程设计：统一横切能力（日志/权限/安全），避免散落在视图；
+- 阶段3 架构与工程设计：统一横切能力（日志/权限/安全/分页），避免散落在视图；
 - 阶段6 测试与交付（安全专项）：开放重定向防护、上传校验、封禁会话失效。
 """
 import os
@@ -10,6 +10,7 @@ import re
 from functools import wraps
 
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -19,6 +20,12 @@ from .models import OperationLog, UserStatus
 # 允许上传的图片扩展名 / 单文件大小上限（与前端提示、settings 上传上限保持一致）
 ALLOWED_IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
 MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8MB
+
+# 列表分页每页条数（集中管理，便于答辩说明与测试引用）
+FRONT_PAGE_SIZE = 9    # 前台信息卡片网格（约 3 列 × 3 行）
+ME_PAGE_SIZE = 10      # 个人中心各标签表格
+ADMIN_PAGE_SIZE = 15   # 后台管理表格
+LOG_PAGE_SIZE = 20     # 审计日志表格
 
 # 用户名：3-20 位字母/数字/下划线/中文（中文按 1 个字符计）
 USERNAME_RE = re.compile(r"^[\w\u4e00-\u9fa5]{3,20}$")
@@ -123,3 +130,58 @@ def validate_image_upload(uploaded):
     except Exception:
         return False, "图片文件已损坏或不是有效的图片，请重新选择"
     return True, ""
+
+
+# ---------------------------------------------------------------------------
+# 列表分页（附录 B-2）：统一入口，保留筛选参数，非法/越界页码自动兜底
+# ---------------------------------------------------------------------------
+def paginate_queryset(request, qs, per_page, page_param="page"):
+    """对 QuerySet 分页，返回 Django Page 对象。
+
+    使用 Paginator.get_page：页码非法（如 page=abc）回到第 1 页，
+    越界（如 page=9999）回到最后一页，均不抛 404 / 异常，保证列表页稳健。
+    """
+    paginator = Paginator(qs, per_page)
+    return paginator.get_page(request.GET.get(page_param, 1))
+
+
+def _page_url(request, page_param, number):
+    """生成保留其余查询参数、仅替换分页参数的链接（如 ?type=sale&page=2）。"""
+    qd = request.GET.copy()
+    qd[page_param] = number
+    return "?" + qd.urlencode()
+
+
+def pagination_context(request, page_obj, page_param="page", span=2):
+    """构造分页导航上下文：页码窗口（首尾页 + 当前页前后 span 页，带省略号）。
+
+    返回供 _tags/pagination.html 使用的 page_links / prev_url / next_url，
+    所有链接均保留当前筛选 / 标签参数，翻页不丢条件。
+    """
+    total_pages = page_obj.paginator.num_pages
+    current = page_obj.number
+
+    candidates = {1, total_pages}
+    for n in range(max(1, current - span), min(total_pages, current + span) + 1):
+        candidates.add(n)
+    nums = sorted(n for n in candidates if 1 <= n <= total_pages)
+
+    links = []
+    prev_num = 0
+    for n in nums:
+        if prev_num and n - prev_num > 1:
+            links.append({"ellipsis": True})
+        links.append({
+            "num": n,
+            "url": _page_url(request, page_param, n),
+            "active": n == current,
+        })
+        prev_num = n
+
+    return {
+        "page_obj": page_obj,
+        "page_links": links,
+        "page_param": page_param,
+        "prev_url": _page_url(request, page_param, current - 1) if page_obj.has_previous() else "",
+        "next_url": _page_url(request, page_param, current + 1) if page_obj.has_next() else "",
+    }

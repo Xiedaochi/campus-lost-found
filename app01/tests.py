@@ -645,3 +645,91 @@ class ClaimUiRenderTests(BaseTestCase):
         r = self.client.get(reverse("item_detail", args=[self.found_item.id]))
         self.assertContains(r, f"/claims/{claim.id}/complete/")
         self.assertContains(r, "确认交接完成")
+
+
+# ---------------------------------------------------------------------------
+# 11. 列表分页（附录 B-2）：前台 / 个人中心 / 后台，参数保留与越界兜底
+# ---------------------------------------------------------------------------
+class PaginationTests(BaseTestCase):
+    def _make_items(self, n, owner=None, typ=ItemType.SALE, status=ItemStatus.ON_SALE):
+        owner = owner or self.owner
+        for i in range(n):
+            Item.objects.create(
+                owner=owner, type=typ, title=f"分页测试商品{i:02d}号",
+                category="电子产品", description="用于分页测试的足够长描述内容。",
+                location="测试地点", price=10 + i, status=status)
+
+    def test_front_list_paginates_and_counts(self):
+        from .utils import FRONT_PAGE_SIZE
+        self._make_items(FRONT_PAGE_SIZE + 4)  # 叠加 setUp 的 3 条，共 16 条
+        r = self.client.get(reverse("item_list"))
+        page = r.context["items"]
+        self.assertEqual(page.number, 1)
+        self.assertEqual(len(page.object_list), FRONT_PAGE_SIZE)
+        self.assertEqual(page.paginator.count, FRONT_PAGE_SIZE + 7)
+        self.assertEqual(page.paginator.num_pages, 2)
+        self.assertContains(r, "pagination")  # 页数>1 时渲染分页导航
+
+    def test_front_list_page2_and_out_of_range(self):
+        from .utils import FRONT_PAGE_SIZE
+        self._make_items(FRONT_PAGE_SIZE + 4)
+        r2 = self.client.get(reverse("item_list"), {"page": 2})
+        self.assertEqual(r2.context["items"].number, 2)
+        self.assertEqual(len(r2.context["items"].object_list),
+                         FRONT_PAGE_SIZE + 7 - FRONT_PAGE_SIZE)
+        # 越界页码由 get_page 兜底到最后一页，不返回 404
+        r_bad = self.client.get(reverse("item_list"), {"page": 9999})
+        self.assertEqual(r_bad.status_code, 200)
+        self.assertEqual(r_bad.context["items"].number,
+                         r_bad.context["items"].paginator.num_pages)
+        # 非法页码兜底到第 1 页
+        r_abc = self.client.get(reverse("item_list"), {"page": "abc"})
+        self.assertEqual(r_abc.status_code, 200)
+        self.assertEqual(r_abc.context["items"].number, 1)
+
+    def test_pagination_keeps_filters_in_links(self):
+        from .utils import FRONT_PAGE_SIZE
+        self._make_items(FRONT_PAGE_SIZE + 4, typ=ItemType.SALE)
+        r = self.client.get(reverse("item_list"), {"type": "sale"})
+        # 分页链接必须保留 type=sale 筛选条件
+        self.assertContains(r, "type=sale")
+        self.assertContains(r, "page=2")
+
+    def test_me_tabs_use_independent_page_params(self):
+        from .utils import ME_PAGE_SIZE
+        self.login(self.owner)
+        self._make_items(ME_PAGE_SIZE + 3)  # 叠加 setUp 3 条，共 16 条
+        r = self.client.get(reverse("me"), {"tab": "items"})
+        self.assertEqual(r.context["my_items"].number, 1)
+        self.assertEqual(len(r.context["my_items"].object_list), ME_PAGE_SIZE)
+        r2 = self.client.get(reverse("me"),
+                               {"tab": "items", "page_items": 2})
+        self.assertEqual(r2.context["my_items"].number, 2)
+        # 其他标签的页码参数不得影响当前标签
+        r3 = self.client.get(reverse("me"),
+                             {"tab": "items", "page_claims": 2})
+        self.assertEqual(r3.context["my_items"].number, 1)
+
+    def test_admin_lists_paginate(self):
+        from .utils import ADMIN_PAGE_SIZE
+        self.login(self.admin)
+        self._make_items(ADMIN_PAGE_SIZE + 3)  # 叠加 setUp 3 条，共 21 条
+        r = self.client.get(reverse("admin_items"))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.context["items"].object_list), ADMIN_PAGE_SIZE)
+        self.assertEqual(r.context["items"].paginator.count, ADMIN_PAGE_SIZE + 6)
+        # 其余后台列表页正常渲染，且上下文均为 Page 对象
+        for name, key in [("admin_claims", "claims"), ("admin_orders", "orders"),
+                          ("admin_reports", "reports"), ("admin_users", "users"),
+                          ("admin_logs", "logs")]:
+            rr = self.client.get(reverse(name))
+            self.assertEqual(rr.status_code, 200, f"{name} 应返回 200")
+            self.assertTrue(hasattr(rr.context[key], "paginator"), name)
+
+    def test_admin_user_ban_keeps_page(self):
+        """后台封禁后回跳必须保留页码，避免在第 2 页操作后被弹回第 1 页。"""
+        self.login(self.admin)
+        r = self.client.post(
+            reverse("admin_user_ban", args=[self.buyer.id]) + "?q=&page=2")
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("page=2", r.url)

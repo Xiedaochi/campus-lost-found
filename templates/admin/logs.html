@@ -1,8 +1,9 @@
 {% extends "admin/_layout.html" %}
+{% load app_tags %}
 {% block atitle %}操作日志{% endblock %}
 {% block content %}
 <h1>📜 操作日志</h1>
-<div class="page-sub">全平台关键操作留痕：发布、认领审核、交易流转、举报处置、封禁等，最近 300 条</div>
+<div class="page-sub">全平台关键操作留痕：发布、认领审核、交易流转、举报处置、封禁等，分页浏览（每页 20 条）</div>
 
 <div class="card" style="padding:0;">
   <div class="table-wrap">
@@ -24,5 +25,6 @@
       </tbody>
     </table>
   </div>
+  {% pagination logs %}
 </div>
 {% endblock %}

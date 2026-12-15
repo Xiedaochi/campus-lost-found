@@ -1,4 +1,5 @@
 {% extends "admin/_layout.html" %}
+{% load app_tags %}
 {% block atitle %}用户管理{% endblock %}
 {% block content %}
 <h1>👥 用户管理</h1>
@@ -33,7 +34,7 @@
           <td><span class="badge badge-{{ u.status }}">{% if u.status == 'active' %}正常{% else %}已封禁{% endif %}</span></td>
           <td style="white-space:nowrap;">{{ u.date_joined|date:"m-d H:i" }}</td>
           <td>
-            <form method="post" action="{% url 'admin_user_ban' u.id %}?q={{ kw|urlencode }}"
+            <form method="post" action="{% url 'admin_user_ban' u.id %}?q={{ kw|urlencode }}&page={{ users.number }}"
                   onsubmit="return confirm('{% if u.status == 'banned' %}确定解封该用户？{% else %}确定封禁该用户？封禁后其将无法登录。{% endif %}');">
               {% csrf_token %}
               {% if u.status == 'banned' %}
@@ -50,5 +51,6 @@
       </tbody>
     </table>
   </div>
+  {% pagination users %}
 </div>
 {% endblock %}

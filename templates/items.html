@@ -49,13 +49,14 @@
   </div>
 
   <div class="section-head" style="margin-bottom:14px;">
-    <h2 style="font-size:16px;">共找到 <span style="color:var(--primary)">{{ items|length }}</span> 条信息</h2>
+    <h2 style="font-size:16px;">共找到 <span style="color:var(--primary)">{{ items.paginator.count }}</span> 条信息</h2>
   </div>
 
   {% if items %}
     <div class="item-grid">
       {% for it in items %}{% item_card it %}{% endfor %}
     </div>
+    {% pagination items %}
   {% else %}
     {% empty_state '🔍' '没有符合条件的信息，换个筛选条件试试，或发布一条新信息' '去发布' '/publish/' %}
   {% endif %}

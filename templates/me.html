@@ -20,10 +20,10 @@
   </div>
 
   <div class="tabs">
-    <a href="{% url 'me' %}?tab=items" class="{% if tab == 'items' %}active{% endif %}">我发布的（{{ my_items|length }}）</a>
-    <a href="{% url 'me' %}?tab=claims" class="{% if tab == 'claims' %}active{% endif %}">我的认领（{{ my_claims|length }}）</a>
-    <a href="{% url 'me' %}?tab=received" class="{% if tab == 'received' %}active{% endif %}">收到的认领（{{ received_claims|length }}）</a>
-    <a href="{% url 'me' %}?tab=orders" class="{% if tab == 'orders' %}active{% endif %}">我的订单（{{ my_orders|length }}）</a>
+    <a href="{% url 'me' %}?tab=items" class="{% if tab == 'items' %}active{% endif %}">我发布的（{{ my_items.paginator.count }}）</a>
+    <a href="{% url 'me' %}?tab=claims" class="{% if tab == 'claims' %}active{% endif %}">我的认领（{{ my_claims.paginator.count }}）</a>
+    <a href="{% url 'me' %}?tab=received" class="{% if tab == 'received' %}active{% endif %}">收到的认领（{{ received_claims.paginator.count }}）</a>
+    <a href="{% url 'me' %}?tab=orders" class="{% if tab == 'orders' %}active{% endif %}">我的订单（{{ my_orders.paginator.count }}）</a>
   </div>
 
   {% if tab == 'items' %}
@@ -56,6 +56,7 @@
           </tbody>
         </table>
       </div>
+      {% pagination my_items "page_items" %}
       {% else %}
         {% empty_state '📝' '你还没有发布过信息' '去发布' '/publish/' %}
       {% endif %}
@@ -82,6 +83,7 @@
           </tbody>
         </table>
       </div>
+      {% pagination my_claims "page_claims" %}
       {% else %}
         {% empty_state '📦' '你还没有提交过认领申请' '去看看招领/寻物' '/items/?type=found' %}
       {% endif %}
@@ -127,6 +129,7 @@
           </tbody>
         </table>
       </div>
+      {% pagination received_claims "page_received" %}
       {% else %}
         {% empty_state '📥' '还没有收到认领申请' '去发布一条招领/寻物信息' '/publish/' %}
       {% endif %}
@@ -185,6 +188,7 @@
           </tbody>
         </table>
       </div>
+      {% pagination my_orders "page_orders" %}
       {% else %}
         {% empty_state '🛍️' '你还没有任何交易订单' '去二手市场逛逛' '/items/?type=sale' %}
       {% endif %}
