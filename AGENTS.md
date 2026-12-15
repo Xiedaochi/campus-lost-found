@@ -13,7 +13,7 @@
 
 - 技术栈：Python 3.9 + Django 4.2（MTV）+ SQLite（演示）/ MySQL 9（正式）+ 原生 HTML/CSS/JS
 - 自定义用户模型：`app01.User`（`AUTH_USER_MODEL = "app01.User"`）
-- 7 张核心表：`users / items / claims / orders / reports / operation_logs`（外加 Django 内置表）
+- 6 张核心业务表：`users / items / claims / orders / reports / operation_logs`（外加 Django 内置表）
 
 ## 2. 目录结构
 
@@ -30,25 +30,26 @@
 │   ├── settings_prod.py         # 生产配置（DEBUG=False、安全头、日志、密钥走环境变量）
 │   ├── urls.py / wsgi.py / asgi.py
 ├── app01/                       # 业务应用
-│   ├── models.py                # 7 张表 + 状态机常量（唯一事实来源）
+│   ├── models.py                # 6 张业务表 + 状态机常量（唯一事实来源）
 │   ├── views_auth.py            # 注册 / 登录 / 退出
 │   ├── views_main.py            # 前台：首页/检索/详情/发布/认领/订单/举报/个人中心
 │   ├── views_admin.py           # 后台：看板/信息/认领/订单/举报/用户/日志
 │   ├── urls.py                  # 业务路由（name 供 {% url %} 反解）
-│   ├── utils.py                 # 权限装饰器、安全跳转、上传校验、审计日志
+│   ├── utils.py                 # 权限装饰器、安全跳转、上传校验、审计日志、分页
 │   ├── context_processors.py    # 全局模板变量（状态字典等）
-│   ├── templatetags/app_tags.py # 自定义模板标签/过滤器
+│   ├── templatetags/app_tags.py # 自定义过滤器、item_card/empty_state/pagination 标签
 │   ├── admin.py / apps.py
 │   ├── migrations/              # 数据库迁移
-│   └── tests.py                 # 标准 TestCase（62 个用例，见第 7 节）
-├── templates/                   # 前台 9 页 + admin/ 7 页 + _tags/ 片段
+│   └── tests.py                 # 标准 TestCase（72 个用例，见第 7 节）
+├── templates/                   # 前台 9 页 + admin/ 7 页 + _tags/ 3 个片段（含分页）
 ├── static/                      # css/style.css、js/main.js
 ├── media/uploads/               # 用户上传图片（.gitkeep 保留目录，内容不入库）
 ├── scripts/
 │   ├── init_demo.py             # 幂等演示数据（账号/物品/认领/订单/举报）
 │   ├── smoke.py                 # 41 项端到端冒烟（Django test client，独立测试库）
 │   ├── security_check.py        # 安全自查（AST+正则，CI 门槛，纯标准库）
-│   └── check_all.ps1            # 一键门槛：check + test + smoke + security
+│   ├── check_all.ps1            # 一键门槛：check + test + smoke + security
+│   └── coverage.ps1             # 可选：coverage.py 覆盖率报告（不阻断门槛）
 └── 启动_演示模式.bat / 启动_MySQL模式.bat
 ```
 
@@ -72,7 +73,7 @@ python scripts\init_demo.py
 # 3) 启动开发服务器（默认 SQLite 演示模式）
 python manage.py runserver 127.0.0.1:8000
 
-# 4) 标准单元/集成测试（独立测试库，不影响演示数据）
+# 4) 标准单元/集成测试（独立测试库，不影响演示数据；当前 72 个用例）
 python manage.py test app01 -v 2
 
 # 5) 端到端冒烟（41 项）
@@ -83,6 +84,9 @@ python scripts\security_check.py
 
 # 7) 一键质量门槛（推荐提交前必跑）
 powershell -ExecutionPolicy Bypass -File scripts\check_all.ps1
+
+# 8) 可选：覆盖率报告（终端 + htmlcov/index.html，当前总覆盖率 87.9%）
+powershell -ExecutionPolicy Bypass -File scripts\coverage.ps1
 ```
 
 MySQL 正式模式：先启动服务 `MySQL94`（`net start MySQL94`，需管理员），
@@ -134,7 +138,7 @@ MySQL 正式模式：先启动服务 `MySQL94`（`net start MySQL94`，需管理
 ## 7. 测试规范（阶段5 TDD / 阶段6 验收）
 
 - 两套测试互补，**都必须通过**：
-  - `app01/tests.py`：标准 `TestCase`，覆盖正常、异常、边界、越权、安全、跨模块闭环；
+  - `app01/tests.py`：标准 `TestCase`（当前 72 个、11 个测试类），覆盖正常、异常、边界、越权、安全、跨模块闭环、分页；
   - `scripts/smoke.py`：端到端主流程冒烟（41 项），用独立测试库，不污染演示数据。
 - **新增功能必须同时补 TestCase**，至少覆盖：正常路径、非法输入/边界、权限/越权、
   状态机非法流转、跨模块联动（如认领完成→物品 claimed、订单完成→商品 sold）。
@@ -152,16 +156,17 @@ powershell -ExecutionPolicy Bypass -File scripts\check_all.ps1
 
 它依次运行 `manage.py check` → `manage.py test app01` → `smoke.py` → `security_check.py`，
 任一失败即中断。也可分别运行以定位问题。
+覆盖率为可选独立步骤：`scripts/coverage.ps1`（coverage.py，当前总覆盖率 87.9%，报告输出到 `htmlcov/`），不纳入 `check_all.ps1` 的阻断条件。
 
 ## 9. Git 提交规范（阶段5 可追溯）
 
 - 仓库已 `git init`（分支 `main`），`.gitignore` 排除 `venv/`、`*.sqlite3`、`__pycache__/`、
-  `media/uploads/*`、`.env`、`logs/`、`static_collected/`。
+  `media/uploads/*`、`.env`、`logs/`、`static_collected/`、`.coverage`、`htmlcov/`、`coverage.xml`。
 - 采用 Conventional Commits，**一个功能/一次修复一次提交**，便于回溯与答辩演示：
   - `feat:` 新功能（如 `feat: 补齐发布者认领审核 UI 闭环`）
   - `fix:` 缺陷修复（如 `fix: 检索非法日期参数导致 500`）
   - `security:` 安全加固（如 `security: 写操作限制 POST 并修复开放重定向`）
-  - `test:` 测试（如 `test: 新增 62 个 TestCase 覆盖状态机与越权`）
+  - `test:` 测试（如 `test: 新增 72 个 TestCase 覆盖状态机、越权与分页`）
   - `docs:` 文档（如 `docs: 新增 AGENTS.md 与代码整改报告`）
   - `chore:` 工程化（如 `chore: 新增 CI 门槛脚本与生产配置`）
 - 提交信息用中文简述“做了什么、为什么”，必要时在正文列出对应 PDF 阶段/条款。
@@ -189,7 +194,7 @@ powershell -ExecutionPolicy Bypass -File scripts\check_all.ps1
 ## 11. 给 AI Agent 的工作约定
 
 - 小步改动、每步可验证：改完一个模块立即跑相关测试，不要一次性大改后再调试。
-- 不破坏既有 41 项冒烟与 62 个 TestCase；若需调整断言，必须说明原因并保证覆盖意图不丢失。
+- 不破坏既有 41 项冒烟与 72 个 TestCase；若需调整断言，必须说明原因并保证覆盖意图不丢失。
 - 涉及模板改动后，用 `manage.py test` 或真实 `runserver` 渲染验证（Django 模板语法错误
   只有渲染时才暴露）。
 - 新增写接口时，同步完成：路由、`@require_POST`、模板 CSRF 表单、`utils` 校验、

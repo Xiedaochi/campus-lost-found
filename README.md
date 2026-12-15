@@ -92,6 +92,18 @@ $env:DJANGO_SETTINGS_MODULE="campus.settings"
 
 使用 Django 测试客户端走通 **41 项**核心流程（页面渲染、登录、发布、认领审核、订单流转、举报、封禁、权限拦截），使用独立测试库，不影响演示数据。**两种数据库模式均已实测 41/41 通过。**
 
+**完整质量门槛（推荐提交前运行）**：
+
+```powershell
+$env:DJANGO_SETTINGS_MODULE="campus.settings_test"
+.\venv\Scripts\python.exe manage.py test app01 -v 1
+.\venv\Scripts\python.exe scripts\security_check.py
+powershell -ExecutionPolicy Bypass -File scripts\check_all.ps1
+powershell -ExecutionPolicy Bypass -File scripts\coverage.ps1
+```
+
+> 标准 TestCase 共 **72 个**（11 个测试类，含分页 6 例）；端到端冒烟 **41 项**；安全自查 **14 项**；coverage.py 总覆盖率 **87.9%**（HTML 报告见 `htmlcov/index.html`）。
+
 ---
 
 ## 三、功能清单（对应项目任务书）
@@ -120,6 +132,11 @@ $env:DJANGO_SETTINGS_MODULE="campus.settings"
 - 信息类型分布环形图（conic-gradient，后端预计算百分比）、分类分布
 - **认领成功率** = 已完成认领 / 已审结认领
 
+### 5. 列表分页与工程质量
+
+- 前台列表每页 9 条、个人中心每个标签每页 10 条、后台表格每页 15 条、审计日志每页 20 条；翻页保留筛选与标签参数，非法 / 越界页码自动兜底。
+- 72 个标准 TestCase、41 项端到端冒烟、14 项安全自查，`check_all.ps1` 一键门槛；coverage.py 总覆盖率 87.9%。
+
 ---
 
 ## 四、目录结构（Django 标准分层）
@@ -138,7 +155,7 @@ $env:DJANGO_SETTINGS_MODULE="campus.settings"
 │   ├── urls.py                   # 根路由（含 media 开发服务）
 │   ├── wsgi.py / asgi.py
 ├── app01/                        # 业务应用（对应课程 app01 惯例）
-│   ├── models.py                 # 7 张表 + 状态机常量（Item/Claim/Order/Report/Log/User）
+│   ├── models.py                 # 6 张业务表 + 状态机常量（User/Item/Claim/Order/Report/OperationLog）
 │   ├── views_auth.py             # 注册/登录/退出
 │   ├── views_main.py             # 前台：首页/检索/发布/详情/认领/订单/举报/个人中心
 │   ├── views_admin.py            # 后台：看板/信息/认领/订单/举报/用户/日志
@@ -146,26 +163,29 @@ $env:DJANGO_SETTINGS_MODULE="campus.settings"
 │   ├── admin.py                  # Django 自带 admin 注册（可选原生后台）
 │   ├── apps.py
 │   ├── context_processors.py      # 全局模板变量（状态字典、分类等）
-│   ├── utils.py                  # 操作日志、login_required/admin_required
-│   ├── templatetags/app_tags.py # 自定义过滤器 get_item、inclusion 标签
+│   ├── utils.py                  # 操作日志、权限装饰器、安全跳转、上传校验、分页
+│   ├── templatetags/app_tags.py # get_item 过滤器、item_card/empty_state/pagination 标签
 │   ├── migrations/               # 数据库迁移文件
 │   └── management/commands/     # 预留自定义命令
 ├── templates/                    # 根模板目录（settings DIRS 指向这里）
 │   ├── base.html                 # 前台布局
 │   ├── index/items/item_detail/publish/login/register/me/error.html
-│   ├── _tags/                    # inclusion 标签片段（物品卡片、空状态）
+│   ├── _tags/                    # inclusion 片段（物品卡片、空状态、分页导航）
 │   └── admin/                   # 后台布局 + 7 个管理页
 ├── static/css/style.css          # 全套样式（响应式）
 ├── static/js/main.js
 ├── media/uploads/                # 物品图片上传目录（按年月分目录）
 └── scripts/
     ├── init_demo.py              # 幂等演示数据（含谢道驰账号）
-    └── smoke.py                  # 41 项端到端冒烟测试
+    ├── smoke.py                  # 41 项端到端冒烟测试
+    ├── security_check.py         # 14 项安全自查（AST+正则）
+    ├── check_all.ps1             # 一键质量门槛（check+test+smoke+security）
+    └── coverage.ps1              # 可选：覆盖率报告（87.9%，输出 htmlcov/）
 ```
 
 ---
 
-## 五、数据库设计（7 张表）
+## 五、数据库设计（6 张业务表，另含 Django 内置表）
 
 | 表（db_table） | 模型 | 作用 | 关键字段 |
 | --- | --- | --- | --- |
@@ -235,7 +255,7 @@ $env:DJANGO_SETTINGS_MODULE="campus.settings"
 
 ---
 
-## 九、可扩展方向
+## 九、可扩展方向（后续迭代；列表分页与覆盖率已于 2026-12-15 落地）
 
 - 站内消息/邮件通知（认领审核、订单状态变更）
 - 多图上传、收藏、认领取件码/交接二维码
