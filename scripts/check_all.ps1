@@ -9,7 +9,10 @@ $proj = Split-Path -Parent $PSScriptRoot
 Set-Location $proj
 
 $py = Join-Path $proj "venv\Scripts\python.exe"
-if (-not (Test-Path $py)) { $py = "python" }
+if (-not (Test-Path $py)) {
+    # 不退回系统 python：本机 PATH 上的 python 没有 Django，回退只会得到误导性的 ModuleNotFoundError
+    throw "未找到项目虚拟环境 venv\Scripts\python.exe，请先执行：py -3.9 -m venv venv; .\venv\Scripts\python.exe -m pip install -r requirements.txt"
+}
 Write-Host "使用解释器：$py" -ForegroundColor Cyan
 $env:DJANGO_SETTINGS_MODULE = "campus.settings_test"
 

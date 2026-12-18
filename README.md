@@ -18,7 +18,9 @@
 | 数据库 | **`campus_lost_found`**（utf8mb4 / utf8mb4_unicode_ci） | 已建库、已迁移、已灌演示数据 |
 | SQLite | `test_db.sqlite3` | 演示模式自动建库，已灌干净演示数据 |
 
-> 两个启动脚本都**优先使用 `venv\Scripts\python.exe`**；若 venv 被删，脚本会自动用 `py -3.9 -m venv venv` 重建并 `pip install -r requirements.txt`，无需手动配环境。
+> 三个启动入口（`启动_演示模式.bat`、`启动_MySQL模式.bat`、`启动.ps1`）都**只用项目内 `venv\Scripts\python.exe` 的绝对路径**，不读取 PATH 上的 `python`；若 venv 被删，脚本会自动用 `py -3.9 -m venv venv` 重建并 `pip install -r requirements.txt`，无需手动配环境。
+
+> **注意**：本机 PATH 上的 `python` 是系统 Python 3.13/3.11，**没有装 Django**。直接在项目里敲 `python manage.py runserver` 会报 `ModuleNotFoundError: No module named 'django'`。解决办法见「二、快速开始 → 启动常见问题」。
 
 **换电脑 / 重装后的环境准备（备查）：**
 
@@ -36,6 +38,16 @@ py -3.9 -m venv venv
 ---
 
 ## 二、快速开始（两种模式）
+
+### 方式 0：PowerShell 一键启动（推荐命令行用户）
+
+```powershell
+cd D:\软件开发框架\校园失物招领与二手交易平台
+.\启动.ps1              # 演示模式（SQLite）
+.\启动.ps1 -Mode mysql  # 正式模式（MySQL）
+```
+
+脚本会自动：选 venv 解释器 → 依赖自检 → 8000 端口占用检查 → 迁移 → 灌演示数据 → 起服务并延迟 4 秒打开浏览器。`Ctrl+C` 停止服务。
 
 ### 方式 A：演示模式（SQLite，免启动 MySQL，推荐课堂演示/答辩）
 
@@ -67,6 +79,15 @@ $env:DJANGO_SETTINGS_MODULE="campus.settings"
 
 > 数据库账号密码在 `campus/settings.py` 的 `DATABASES` 中，也可用环境变量 `DB_NAME/DB_USER/DB_PASSWORD/DB_HOST/DB_PORT` 覆盖。
 > 若提示无法连接 MySQL：先以管理员身份运行 `net start MySQL94`，并确认已建 `campus_lost_found` 库。
+
+### 启动常见问题
+
+| 现象 | 原因 | 解决 |
+| --- | --- | --- |
+| `ModuleNotFoundError: No module named 'django'` | 用了 PATH 上的系统 `python`（3.13/3.11），不是项目 venv | 改用 `.\venv\Scripts\python.exe manage.py runserver`，或先激活：`.\venv\Scripts\Activate.ps1`（提示符出现 `(venv)` 才对） |
+| 浏览器打开显示"无法访问此网站" | 服务进程没起，或黑窗口被关掉 | 重新运行启动脚本，保持窗口开启；看到 `Starting development server at http://127.0.0.1:8000/` 再访问 |
+| `That port is already in use` / 启动脚本询问是否结束进程 | 8000 端口被上次的 runserver 占用 | 启动脚本回答 `Y`；或手动 `Get-NetTCPConnection -LocalPort 8000 \| ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }` |
+| `Activate.ps1` 无法加载，禁止运行脚本 | PowerShell 执行策略限制 | `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` 后重试 |
 
 ### 演示账号
 
